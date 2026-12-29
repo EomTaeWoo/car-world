@@ -12,6 +12,7 @@ const PictureButton := preload("res://scripts/picture_button.gd")
 const Burst := preload("res://scripts/burst.gd")
 const FONT := preload("res://assets/fonts/Pretendard-SemiBold.otf")
 const TRACK := preload("res://assets/sprites/track.webp")
+const Scenery := preload("res://scripts/scenery.gd")
 const HILLS := preload("res://assets/sprites/track_hills.webp")
 const SCREEN := Rect2(400, 165, 1120, 630)
 const PERIOD := 2400.0
@@ -36,10 +37,7 @@ var _crowd := Sprite2D.new()
 
 
 func _ready() -> void:
-	var street := Sprite2D.new()
-	street.texture = preload("res://assets/sprites/street_night.webp")
-	street.position = World.SIZE / 2.0
-	add_child(street)
+	add_child(Scenery.new("night"))
 	var frame := Node2D.new()
 	frame.draw.connect(_draw_frame.bind(frame))
 	add_child(frame)
@@ -93,7 +91,7 @@ func _next() -> void:
 	_homes.clear()
 	match Snacks.MOVIE[scene].id:
 		"dance":
-			_paint(preload("res://assets/sprites/street_plain.webp"), World.SIZE / 2.0)
+			_set.add_child(Scenery.new("plain"))
 			_cast([Vector2(290, 900), Vector2(1600, 900), Vector2(1180, 985), Vector2(730, 985)], 1.0)
 		"race":
 			var sky := ColorRect.new()
@@ -101,6 +99,7 @@ func _next() -> void:
 			sky.size = World.SIZE
 			sky.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			_set.add_child(sky)
+			_set.add_child(Scenery.new("race", false))
 			for i in 6:                  # 언덕 세 장을 먼저 깔고 그 앞에 트랙 세 장
 				_back.append(_paint(HILLS if i < 3 else TRACK, Vector2.ZERO))
 			_cast([Vector2(1250, 752), Vector2(560, 800), Vector2(1330, 1010), Vector2(800, 890)], 0.75)
@@ -108,7 +107,7 @@ func _next() -> void:
 				if actor is NpcCar:
 					actor.look_right()
 		"stars":
-			_paint(preload("res://assets/sprites/street_night.webp"), World.SIZE / 2.0)
+			_set.add_child(Scenery.new("night"))
 			_cast([Vector2(300, 930), Vector2(1620, 930), Vector2(1190, 985), Vector2(740, 985)], 0.95)
 
 

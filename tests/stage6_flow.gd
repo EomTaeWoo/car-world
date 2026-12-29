@@ -51,7 +51,7 @@ func music() -> void:
 		heard[v.id] = heard[v.id] and Sound.song == "map"
 		await wait(0.3)
 	check(heard.values().all(func(ok: bool) -> bool: return ok), "마을마다 음악이 바뀌고 앞의 곡은 잦아든다 %s" % str(heard))
-	check(Sound.counts.get("engine", 0) >= 5 and Sound.counts.get("horn", 0) >= 5, "달릴 때 엔진, 도착하면 경적")
+	check(Sound.counts.get("drive", 0) >= 5 and Sound.counts.get("horn", 0) >= 5, "달릴 때 엔진, 도착하면 경적")
 
 
 func voice() -> void:

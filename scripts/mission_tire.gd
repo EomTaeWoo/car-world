@@ -106,7 +106,7 @@ func choose(b: PictureButton) -> void:
 	_body.frame = 1
 	Sound.play("fit")
 	Sound.speak("딩동댕!")
-	Sound.play("horn")
+	Sound.car("basic", "horn")
 	Burst.fire(self, _car.position + Vector2(0, -260), 18, 650.0)
 	bubble.dismiss()
 	await wait(0.9)

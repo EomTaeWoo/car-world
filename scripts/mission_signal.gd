@@ -73,7 +73,8 @@ func _drive() -> void:
 	button.pulse = false
 	bubble.dismiss()
 	Sound.play("go")
-	car.cheer()
+	car.smile(0.9)
+	Sound.car(car.kind(), "drive")
 	var last := stop_index == Data.SIGNAL_COUNT - 1
 	var goal := finish + 420.0 if last else (stop_index + 1) * Data.SIGNAL_GAP
 	var tween := create_tween()
@@ -83,6 +84,7 @@ func _drive() -> void:
 	await tween.finished
 	friends[0].moving = false
 	driving = false
+	Sound.car(car.kind(), "brake")
 	if last:
 		finished = true
 		party()

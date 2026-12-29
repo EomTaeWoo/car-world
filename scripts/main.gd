@@ -6,6 +6,7 @@ const World := preload("res://data/world_data.gd")
 const Missions := preload("res://data/mission_data.gd")
 const Cars := preload("res://data/car_data.gd")
 const Snacks := preload("res://data/snack_data.gd")
+const Flyer := preload("res://scripts/flyer.gd")
 const Burst := preload("res://scripts/burst.gd")
 const Finale := preload("res://scripts/finale.gd")
 const Movie := preload("res://scripts/movie.gd")
@@ -188,6 +189,12 @@ func _reward(mission: Node2D, id: String) -> void:
 	var center := screen.position + World.SIZE / 2.0 + Vector2(0, -60)
 	for at: Vector2 in [Vector2(0, 0), Vector2(-520, 120), Vector2(520, 120)]:
 		Burst.fire($HUD, center + at, 30)
+	var more := create_tween()           # 이어서 두 번 더 터진다
+	for at: Vector2 in [Vector2(-640, -120), Vector2(640, -120)]:
+		more.tween_interval(0.55)
+		more.tween_callback(Burst.fire.bind($HUD, center + at, 26, 760.0))
+	more.tween_interval(0.5)
+	more.tween_callback(Sound.chat.bind("me"))
 	var cup: String = reward.trophy
 	if cup != "":
 		_show_trophy(load("res://assets/sprites/%s.webp" % cup), center + Vector2(-190, -40))
@@ -206,21 +213,11 @@ func _reward(mission: Node2D, id: String) -> void:
 
 ## 코인을 냈다: 코인이 HUD에서 자동차 쪽으로 날아간다. 저장과 숫자는 이미 바뀌어 있다.
 func _pay(amount: int, at: Vector2) -> void:
+	var pay := create_tween()
 	for i in mini(amount, 10):
-		var s := Sprite2D.new()
-		s.texture = COIN
-		s.scale = Vector2(0.42, 0.42)
-		s.position = hud.coin_target()
-		s.z_index = 40
-		s.hide()
-		$HUD.add_child(s)
-		var go := create_tween()
-		go.tween_interval(i * 0.07)
-		go.tween_callback(s.show)
-		go.tween_property(s, "position", at + screen.position, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
-		go.tween_callback(func() -> void:
-			Sound.play("coin")
-			s.queue_free())
+		pay.tween_callback(func() -> void:
+			Flyer.send($HUD, COIN, hud.coin_target(), at + screen.position, 0.42, 0.55).landed.connect(Sound.play.bind("coin")))
+		pay.tween_interval(0.07)
 
 
 ## 새로 받은 트로피를 크게 보여 준다. 진열장은 마을 화면에서 볼 수 있다.
@@ -251,10 +248,5 @@ func _fly(picture: Texture2D, from: Vector2, how_big: float, stay: float, sticke
 	tween.tween_interval(stay)
 	# 닿을 곳은 떠날 때 정한다(그새 화면이 바뀌면 HUD 자리도 바뀐다)
 	tween.tween_callback(func() -> void:
-		var go := create_tween().set_parallel()
-		go.tween_property(s, "position", hud.sticker_target() if sticker else hud.coin_target(), 0.5) \
-			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		go.tween_property(s, "scale", Vector2(0.42, 0.42), 0.5)
-		go.chain().tween_callback(func() -> void:
-			hud.landed(sticker)
-			s.queue_free()))
+		Flyer.send($HUD, picture, s.position, hud.sticker_target() if sticker else hud.coin_target(), how_big).landed.connect(hud.landed.bind(sticker))
+		s.queue_free())

@@ -3,11 +3,12 @@
 
 준비: Python 3.13에서 pip install bpy==5.2.6 pillow
 사용법: python tools/art/build_3d.py <대상> [--preview] [--out 폴더]
-대상: map | villages | street:<마을> | street:plain | room | car_map | car_big | car_side | cast | props | track | race_props | all
+대상: map | villages | street:<마을> | street:plain | street:night | sky | room | car_map | car_big | car_side | cast | cast_run:<이름> | props | track | race_props | all
 배치 좌표(data/map_layout.json)는 게임과 함께 쓴다. 자리를 바꾸면 map과 villages를 다시 만든다.
 """
 import json, math, pathlib, random, sys, tempfile
 import bpy
+import numpy as np
 from mathutils import Vector
 from PIL import Image, ImageChops
 
@@ -212,8 +213,22 @@ def render(size, transparent=False, factor=1.0):
     return im
 
 
+def grade(im):
+    """더 밝고 선명하게: 가운데 밝기를 조금 올리고 색을 진하게. 모든 그림에 똑같이 써서 화면끼리 어울리게 한다"""
+    a = np.asarray(im).astype("float32") / 255
+    c = a[..., :3]
+    c = c ** .95
+    c = c + .22 * c * (1 - c) * (2 * c - 1)                  # 어두운 곳은 더 어둡게, 밝은 곳은 더 밝게
+    grey = c @ np.array([.3, .59, .11], "float32")
+    c = grey[..., None] + (c - grey[..., None]) * 1.14
+    out = a.copy(); out[..., :3] = np.clip(c, 0, 1)
+    return Image.fromarray((out * 255 + .5).astype("uint8"), im.mode)
+
+
 def save(im, name, quality=92):
     OUT.mkdir(parents=True, exist_ok=True)
+    if not name.endswith("_mask"):
+        im = grade(im)
     im.save(OUT / f"{name}.webp", quality=quality, method=6, exact=False)
     print("저장", name, im.size, flush=True)
 
@@ -521,8 +536,12 @@ VILLAGES = {"garage": v_garage, "racing": v_racing, "tuning": v_tuning, "cinema"
 # ---------------------------------------------------------------- 자동차(앞은 -y)
 
 
-def wheels(g, spin=0.0, simple=False, x=.84, ys=(-.78, .78), missing=0):
+ROLL = 0.0                     # 등장인물의 바퀴가 구른 각도(do_cast가 바꾼다)
+
+
+def wheels(g, spin=None, simple=False, x=.84, ys=(-.78, .78), missing=0):
     """missing=-1이면 왼쪽 바퀴 자리를 비우고 축만 남긴다(타이어 미션)"""
+    spin = ROLL if spin is None else spin
     for k in (-1, 1):
         for y in ys:
             if k == missing:
@@ -575,7 +594,7 @@ def face(g, happy=False, simple=False):
 GLASS = ("BFE9FF", .15, .15, 0)
 
 
-def car(g, paint, simple=False, happy=False, spin=0.0, missing=0):
+def car(g, paint, simple=False, happy=False, spin=None, missing=0):
     g.blob((0, 0, .72), (.95, 1.35, .5), paint, e=.62)
     g.blob((0, .22, 1.22), (.76, .86, .56), paint, e=.7)
     glass = mat(*GLASS)
@@ -850,7 +869,6 @@ def do_villages():
 
 
 THEME = {"garage": ("FF8A2E", "FFF1D6"), "racing": ("F04A3C", "FFFFFF"), "tuning": ("9B4DE0", "FFD1F0"), "cinema": ("3D55C8", "FFD93D"), "study": ("2F9A45", "FFF3B8")}
-SKY = {"plain": ("8FD6FF", "FFF6E0"), "garage": ("FFD9A0", "FFF3DC"), "racing": ("FFB3A6", "FFF0EA"), "tuning": ("C9A8FF", "F6EAFF"), "cinema": ("141B52", "5A4FA8"), "night": ("141B52", "5A4FA8"), "study": ("9BE0D0", "F2FFE8")}
 
 
 NIGHT = ("cinema", "night")
@@ -867,9 +885,13 @@ def night(s, sun=.42, sky=.6):
 
 
 def do_street(vid):
-    """마을 화면 배경: 낮은 눈높이의 거리. 길은 화면 아래쪽을 가로지른다"""
+    """마을 화면 배경: 낮은 눈높이의 거리. 길은 화면 아래쪽을 가로지른다.
+    하늘은 비워 두고, 게임(scripts/scenery.gd)이 그 뒤에 하늘과 움직이는 구름을 그린다"""
     reset()
     s = bpy.context.scene
+    sun = bpy.data.lights["sun"]      # 햇빛은 더 세게, 그늘은 더 또렷하게
+    sun.energy, sun.angle = 3.7, math.radians(4)
+    s.world.node_tree.nodes["Background"].inputs[1].default_value = .54
     c = bpy.data.cameras.new("c")
     c.lens, c.clip_end = 42, 300
     o = bpy.data.objects.new("c", c)
@@ -913,22 +935,12 @@ def do_street(vid):
         flower(g, (x, rng.uniform(-6.3, -5.4) if i % 2 else rng.uniform(-1.2, -.6), 0), rng.choice((*THEME[vid], "FFFFFF") if vid in THEME else ("FFFFFF", "FF8FC0", "FFB347", "C99BFF")), 1.6)
     for x in (-6.6, -5.1, 5.2, 6.8):
         bush(g, (x, .2, 0), 1.6, "55B446", rng.choice(("FFFFFF", "FF8FC0")))
-    for x, y, z, k in ((-8, 24, 7.0, 1.3), (7.5, 24, 7.6, 1.5), (17, 26, 6.4, 1.3), (-18, 26, 7.4, 1.4)):
-        cloud(g, (x, y, z), k)
     if vid in NIGHT:                # 밤: 달빛만 남기고, 하늘에 별을 띄운다
         night(s)
         for x, y, z, k in [(rng.uniform(-19, 19), 28, rng.uniform(5.2, 9.6), rng.uniform(.07, .16)) for _ in range(60)]:
             g.star((x, y, z), k, "FFF3C4", .01, glow=3, bump=0)
         g.blob((-6.2, 27, 8.1), (.95, .3, .95), "FFF1C2", glow=1.6, bump=0); g.blob((-5.75, 26.6, 8.35), (.8, .3, .8), "232A6B", glow=.9, bump=0)
-    w = s.world.node_tree           # 하늘은 카메라에만 보이는 그러데이션
-    out = w.nodes["World Output"]; base = w.nodes["Background"]
-    top, low = SKY[vid]
-    co = w.nodes.new("ShaderNodeTexCoord"); sep = w.nodes.new("ShaderNodeSeparateXYZ"); ramp = w.nodes.new("ShaderNodeValToRGB")
-    ramp.color_ramp.elements[0].color = (*rgb(low), 1); ramp.color_ramp.elements[1].color = (*rgb(top), 1); ramp.color_ramp.elements[1].position = .38
-    sky = w.nodes.new("ShaderNodeBackground"); mix = w.nodes.new("ShaderNodeMixShader"); lp = w.nodes.new("ShaderNodeLightPath")
-    w.links.new(co.outputs["Generated"], sep.inputs[0]); w.links.new(sep.outputs[2], ramp.inputs[0]); w.links.new(ramp.outputs[0], sky.inputs[0])
-    w.links.new(lp.outputs["Is Camera Ray"], mix.inputs[0]); w.links.new(base.outputs[0], mix.inputs[1]); w.links.new(sky.outputs[0], mix.inputs[2]); w.links.new(mix.outputs[0], out.inputs[0])
-    save(render(CANVAS).convert("RGB"), f"street_{vid}", 88)
+    save(render(CANVAS, True), f"street_{vid}", 88)
 
 
 def car_frame(size, elevation, turn, width, lift, build=None, **kw):
@@ -978,6 +990,45 @@ def do_cast():
             sheet = sheet.resize((f.width * 2, f.height)) if i == 0 else sheet
             sheet.paste(f, (i * f.width, 0))
         save(sheet, name)
+
+
+def do_cast_run(name):
+    """달리는 등장인물: 바퀴가 15도씩 구른 네 칸"""
+    global ROLL
+    build, turn = CAST[name]
+    sheet = Image.new("RGBA", (1280, 1280))
+    for i in range(4):
+        reset()
+        bpy.context.scene.cycles.samples = 8 if PREVIEW else 32
+        ortho(4.2, 14, (0, 0, 1.05))
+        ROLL = math.radians(15 * i)
+        build(Group((0, 0, 0), turn), False)
+        f = render((640, 640), True)
+        sheet.paste(f, (i % 2 * f.width, i // 2 * f.height))
+    ROLL = 0.0
+    save(sheet, f"{name}_run", 90)
+
+
+def do_sky():
+    """거리와 월드맵 위를 지나는 구름과, 날갯짓 네 칸짜리 새"""
+    reset(); ortho(3.4, 12, (0, 0, .05))
+    cloud(Group(), (0, 0, 0), 1.0)
+    save(render((640, 360), True), "cloud", 90)
+    sheet = Image.new("RGBA", (1024, 256))
+    for i, lift in enumerate((38, 8, -24, 8)):
+        reset(); ortho(2.6, 14, (0, 0, .1))
+        g = Group((0, 0, 0), 62)
+        g.blob((0, 0, 0), (.3, .52, .28), "FFFFFF", bump=.1)
+        g.blob((0, -.45, .2), (.24, .25, .23), "FFFFFF", bump=.1)
+        g.blob((0, -.72, .16), (.07, .14, .06), "FF9F45", bump=0)
+        g.blob((0, .62, .06), (.2, .26, .05), "DCEBFF", bump=0)
+        for k in (-1, 1):
+            g.blob((k * .1, -.62, .28), (.045, .045, .05), "2E2836", bump=0)
+            a = math.radians(lift)
+            g.blob((k * (.2 + .42 * math.cos(a)), .02, .08 + .42 * math.sin(a)), (.5, .22, .055), "BFE0FF", rot=(0, -k * lift, 0), bump=0)
+        f = render((256, 256), True)
+        sheet.paste(f, (i * f.width, 0))
+    save(sheet, "bird", 90)
 
 
 TIRES = (("star", "FFC93D"), ("heart", "FF6FA0"), ("circle", "4AA3F0"), ("square", "7CC94A"), ("triangle", "FF8A2E"), ("flower", "A974F5"))
@@ -1143,6 +1194,25 @@ def do_classroom():
 PERIOD = 24                    # 경주 트랙 그림 한 장의 폭(단위). 양옆에 같은 것을 되풀이해 이음매가 없다
 
 
+def level(im):
+    """햇빛이 한쪽으로 치우쳐 왼쪽 끝과 오른쪽 끝의 밝기가 다르다. 이어 붙여도 표가 나지 않게 고르게 맞춘다.
+    양 끝의 색이 다른 줄(빨간 연석과 흰 연석)은 재지 않고 이웃 줄에서 어림한다. 색은 건드리지 않고 밝기만 바꾼다"""
+    a = np.asarray(im).astype("float32")
+    c, h, w = a[..., :3], a.shape[0], a.shape[1]
+    left, right = c[:, 4:16].mean(1) + 4, c[:, -16:-4].mean(1) + 4
+    ratio = right.sum(1) / left.sum(1)
+    hue = np.abs(right / right.sum(1, keepdims=True) - left / left.sum(1, keepdims=True)).max(1)
+    solid = (a[:, 4:16, 3].min(1) > 250) & (a[:, -16:-4, 3].min(1) > 250)
+    good = np.flatnonzero(solid & (hue < .03) & (np.abs(ratio - 1) < .25))
+    ratio = np.interp(np.arange(h), good, ratio[good])
+    pad = np.pad(ratio, 40, "edge")
+    ratio = np.array([np.median(pad[y:y + 81]) for y in range(h)])
+    ratio = np.convolve(np.pad(ratio, 30, "edge"), np.ones(61) / 61, "valid")
+    x = np.linspace(-.5, .5, w)[None, :, None]
+    a[..., :3] = np.clip(c * ratio[:, None, None] ** -x, 0, 255)
+    return Image.fromarray((a + .5).clip(0, 255).astype("uint8"), im.mode)
+
+
 def do_track():
     """경주 화면: 옆으로 끝없이 이어 붙이는 트랙(track)과 먼 언덕(track_hills). 하늘은 게임이 칠한다.
     화면 760px 높이가 y=0, 1단위가 100px이다"""
@@ -1180,7 +1250,7 @@ def do_track():
         tires(t, (4.4, row(615), 0), 3); tires(t, (5.2, row(618), 0), 2, "E5432F"); tires(t, (-11.8, row(615), 0), 2, "E5432F")
         for x in (2.3, 6.4, -.4):
             cone(t, (x, row(622), 0), 1.4)
-    save(render((2400, 1080), True), "track", 88)
+    save(level(render((2400, 1080), True)), "track", 88)
     reset()
     ortho(PERIOD, 14, (0, 0, 0))
     g = Group()
@@ -1189,7 +1259,7 @@ def do_track():
             g.blob((x + k * PERIOD, 4, -3.2), (w, 2, h + .6), "A9DE63", bump=0)
         for x, z, c in ((-7, 1.7, .9), (1, 2.0, 1.1), (8, 1.5, .8)):
             cloud(g, (x + k * PERIOD, 0, z), c)
-    save(render((2400, 600), True), "track_hills", 88)
+    save(level(render((2400, 600), True)), "track_hills", 88)
 
 
 def p_gate(g):
@@ -1394,9 +1464,11 @@ def do_shop_car(name):
 
 
 if __name__ == "__main__":
-    for target in [a for a in sys.argv[1:] if a in ("map", "villages", "car_map", "car_big", "car_side", "cast", "props", "room", "classroom", "track", "race_props", "snackbar", "audience", "snacks", "all") or a.startswith(("street:", "shop_car:", "moods:"))]:
+    for target in [a for a in sys.argv[1:] if a in ("map", "villages", "car_map", "car_big", "car_side", "cast", "props", "room", "classroom", "track", "race_props", "snackbar", "audience", "snacks", "sky", "all") or a.startswith(("street:", "cast_run:", "shop_car:", "moods:"))]:
         if target == "all":
-            do_map(); do_villages(); do_car_map(); do_car_big(); do_car_side(); do_cast(); do_props(); do_room(); do_classroom(); do_track(); do_race_props(); do_snackbar(); do_audience(); do_snacks()
+            do_map(); do_villages(); do_car_map(); do_car_big(); do_car_side(); do_cast(); do_props(); do_room(); do_classroom(); do_track(); do_race_props(); do_snackbar(); do_audience(); do_snacks(); do_sky()
+            for name in CAST:
+                do_cast_run(name)
             for v in (*IDS, "plain", "night"):
                 do_street(v)
             for name in SHOP:
@@ -1405,9 +1477,11 @@ if __name__ == "__main__":
                 do_moods(name)
         elif target.startswith("street:"):
             do_street(target[7:])
+        elif target.startswith("cast_run:"):
+            do_cast_run(target[9:])
         elif target.startswith("moods:"):
             do_moods(target[6:])
         elif target.startswith("shop_car:"):
             do_shop_car(target[9:])
         else:
-            {"map": do_map, "villages": do_villages, "car_map": do_car_map, "car_big": do_car_big, "car_side": do_car_side, "cast": do_cast, "props": do_props, "room": do_room, "classroom": do_classroom, "track": do_track, "race_props": do_race_props, "snackbar": do_snackbar, "audience": do_audience, "snacks": do_snacks}[target]()
+            {"map": do_map, "villages": do_villages, "car_map": do_car_map, "car_big": do_car_big, "car_side": do_car_side, "cast": do_cast, "props": do_props, "room": do_room, "classroom": do_classroom, "track": do_track, "race_props": do_race_props, "snackbar": do_snackbar, "audience": do_audience, "snacks": do_snacks, "sky": do_sky}[target]()
