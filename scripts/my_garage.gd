@@ -1,8 +1,12 @@
 extends "res://scripts/shop_room.gd"
 ## 내 차고: 가진 자동차를 누르면 바로 탄다. 아직 없는 자동차는 그림자로 보이고, 누르면 상점을 알려 준다.
 
+signal yard_chosen                       # 마당을 꾸미러 간다
+
 const HOME := preload("res://assets/sprites/home.webp")
 const CARD := Vector2(255, 370)
+
+var yard_button: PictureButton
 
 
 func _start() -> void:
@@ -18,6 +22,12 @@ func _start() -> void:
 		add_child(card)
 		cards[entry.id] = card
 		i += 1
+	yard_button = PictureButton.new(preload("res://assets/sprites/prop_planter.webp"), spot(i, 4, CARD, 16.0), CARD)
+	yard_button.caption = "마당 꾸미기"
+	yard_button.fill = Color("dff7c4")
+	yard_button.pulse = GameState.decor.is_empty()
+	yard_button.pressed.connect(func() -> void: yard_chosen.emit())
+	add_child(yard_button)
 	_refresh()
 	cards[GameState.car].grab_focus()
 	say(HOME, "어떤 자동차를 탈까요?")

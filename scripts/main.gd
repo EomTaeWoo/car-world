@@ -10,6 +10,9 @@ const Flyer := preload("res://scripts/flyer.gd")
 const Burst := preload("res://scripts/burst.gd")
 const Finale := preload("res://scripts/finale.gd")
 const Movie := preload("res://scripts/movie.gd")
+const Street := preload("res://scripts/street.gd")
+const CardAlbum := preload("res://scripts/card_album.gd")
+const CardToast := preload("res://scripts/card_toast.gd")
 const Parents := preload("res://scripts/parents.gd")
 const Intro := preload("res://scripts/intro.gd")
 const MAP := preload("res://scenes/world_map.tscn")
@@ -18,10 +21,12 @@ const COIN := preload("res://assets/sprites/coin.svg")
 const STAR := preload("res://assets/sprites/star.svg")
 const FADE := 0.25
 
-var place := ""                          # intro / map / village / mission(미션과 튜닝마을·자동차극장의 놀 곳) / finale
+var place := ""                          # intro / map / village / mission(미션과 튜닝마을·자동차극장의 놀 곳) / street(산책길) / finale
 var screen: Node2D                       # 지금 화면
 var village_id := ""                     # 지금 있는 마을
 var switching := false
+var album: CardAlbum                     # 업적 카드 화면
+var toasts: Array[String] = []           # 아직 보여 주지 않은 새 카드
 var parents: Parents                     # 부모님 설정 창
 
 @onready var hud: Control = $HUD/Bar
@@ -31,6 +36,11 @@ var parents: Parents                     # 부모님 설정 창
 func _ready() -> void:
 	hud.back_pressed.connect(go_back)
 	hud.parents_opened.connect(_open_parents)
+	hud.cards_opened.connect(_open_cards)
+	GameState.card_earned.connect(func(id: String) -> void:
+		toasts.append(id)
+		if toasts.size() == 1:
+			_toast())
 	get_viewport().size_changed.connect(_fit)
 	if GameState.intro_done and GameState.finale_waiting():
 		_show("finale", _make_finale())     # 축하를 보기 전에 껐다
@@ -59,8 +69,11 @@ func go_back() -> void:
 	if is_instance_valid(parents):
 		parents.queue_free()
 		return
+	if is_instance_valid(album):
+		album.queue_free()
+		return
 	match place:
-		"mission":
+		"mission", "street":
 			go_village(village_id)
 		"village", "finale":
 			go_map()
@@ -82,8 +95,31 @@ func go_mission(id: String) -> void:
 	_switch("mission", _make_mission.bind(id))
 
 
+func go_street() -> void:
+	_switch("street", _make_street)
+
+
+func _open_cards() -> void:
+	if is_instance_valid(album) or is_instance_valid(parents) or switching or place not in ["map", "village", "street"]:
+		return
+	album = CardAlbum.new()
+	$HUD.add_child(album)
+
+
+## 새 카드를 하나씩 차례로 보여 준다
+func _toast() -> void:
+	var toast := CardToast.new(toasts[0], hud.cards_target(), get_viewport().get_visible_rect().size.x)
+	toast.tree_exited.connect(func() -> void:
+		if not is_inside_tree():
+			return
+		toasts.pop_front()
+		if not toasts.is_empty():
+			_toast.call_deferred())
+	$HUD.add_child(toast)
+
+
 func _open_parents() -> void:
-	if is_instance_valid(parents) or switching or place != "map":
+	if is_instance_valid(parents) or is_instance_valid(album) or switching or place != "map":
 		return
 	parents = Parents.new()
 	parents.reset_chosen.connect(func() -> void:
@@ -116,11 +152,29 @@ func _make_village(id: String) -> Node2D:
 	var v := VILLAGE.instantiate()
 	v.village = World.village(id)
 	v.mission_chosen.connect(go_mission)
+	v.street_chosen.connect(go_street)
 	return v
 
 
+func _make_street() -> Node2D:
+	var street := Street.new(village_id)
+	street.earned.connect(func(coins: int, at: Vector2) -> void:
+		hud.expect(coins, 0)
+		for i in coins:
+			_fly(COIN, screen.position + at + Vector2((i - (coins - 1) / 2.0) * 110.0, 130), 0.55, 0.5 + i * 0.12, false))
+	street.helped.connect(func(at: Vector2) -> void:
+		var stars := GameState.finish_story(village_id)
+		hud.expect(0, stars)
+		Sound.play("success")
+		for side: float in [-420.0, 0.0, 420.0]:
+			Burst.fire($HUD, screen.position + at + Vector2(side, 0), 26)
+		for i in stars:
+			_fly(STAR, screen.position + at, 2.4, 1.0, true))
+	return street
+
+
 func _make_mission(id: String) -> Node2D:
-	for spot: Dictionary in [Cars.place(id), Snacks.place(id)]:
+	for spot: Dictionary in [Cars.place(id), Snacks.place(id), Cars.YARD if id == "yard" else {}]:
 		if not spot.is_empty():
 			return _make_place(spot)
 	var mission: Node2D = load(Missions.find(village_id, id).script).new()
@@ -134,6 +188,8 @@ func _make_place(spot: Dictionary) -> Node2D:
 		shop.completed.connect(func() -> void: go_village(village_id))
 		return shop
 	shop.paid.connect(_pay)
+	if shop.has_signal("yard_chosen"):
+		shop.yard_chosen.connect(go_mission.bind("yard"))
 	shop.village_opened.connect(go_map)
 	shop.earn_chosen.connect(func(village: String) -> void:
 		GameState.current_village = village
@@ -160,16 +216,17 @@ func _show(where: String, next: Node2D) -> void:
 	Sound.hush()
 	Sound.music(_music(where, next))
 	hud.set_parents_visible(where == "map")
+	hud.set_cards_visible(where in ["map", "village", "street"], where == "map")
 	add_child(next)
 	_fit()
-	hud.set_back_visible(where in ["village", "mission", "finale"])
+	hud.set_back_visible(where in ["village", "mission", "street", "finale"])
 
 
 ## 화면마다 흐르는 음악: 마을과 그 안의 미션·가게는 마을의 곡, 나머지는 월드맵의 곡. 영상은 제 음악이 있다.
 func _music(where: String, next: Node2D) -> String:
 	if next is Movie:
 		return ""
-	return village_id if where in ["village", "mission"] else "map"
+	return village_id if where in ["village", "mission", "street"] else "map"
 
 
 func _fit() -> void:

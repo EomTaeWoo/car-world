@@ -39,7 +39,7 @@ func files() -> void:
 	var who := {}
 	for line: Dictionary in Sound.LINES.data:
 		who[line.who] = who.get(line.who, 0) + 1
-	check(who.keys().size() == 5 and Sound._chats.keys().size() == 4, "목소리 다섯: 안내자, 내 자동차, 친구 셋 %s" % str(who))
+	check(who.keys().size() == 6 and Sound._chats.keys().size() == 4, "목소리 여섯: 안내자, 내 자동차, 친구 셋, 아기 자동차 %s" % str(who))
 	for place: String in Scenery.Data.PLACES:
 		var s := Scenery.new(place, false)
 		if s.count() > Scenery.Data.MOST:

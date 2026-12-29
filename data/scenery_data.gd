@@ -13,6 +13,18 @@ const PLACES := {
 	"study": {"sky": ["5fd0ea", "f0ffe0"], "clouds": 5, "birds": 3, "drift": ["petal", 12, ["8fdc6a", "c9ef8a"]]},
 	"race": {"sky": ["4db8ff", "dff5ff"], "clouds": 5, "birds": 3},
 }
+## 계절마다 날리는 것(꽃잎이 날리는 곳만 바뀐다). 봄은 마을마다 제 꽃잎 색 그대로
+const SEASONS := {
+	"spring": {"map": ["petal", 12, ["ffb3d1", "ffffff"]]},
+	"summer": {"drift": ["petal", 12, ["8fdc6a", "c9ef8a", "ffffff"]], "map": ["petal", 10, ["a5e36f", "ffffff"]]},
+	"autumn": {"drift": ["petal", 16, ["ff9a3c", "f2662e", "ffd23a"]], "map": ["petal", 14, ["ff9a3c", "f2662e", "ffd23a"]]},
+	"winter": {"drift": ["snow", 20, ["ffffff"]], "map": ["snow", 18, ["ffffff"]]},
+}
+## 산책길의 불빛: 낮(false)에는 가로등만 은은하게, 밤(true)에는 창문까지 환하게
+const LANE_LIGHTS := {
+	false: [[208, 62, 120, "fff2b058"], [1712, 62, 120, "fff2b058"]],
+	true: [[208, 62, 230, "ffe9a070"], [1712, 62, 230, "ffe9a070"], [282, 494, 120, "ffdc8070"], [791, 494, 120, "ffdc8070"], [1129, 494, 120, "ffdc8070"], [1638, 494, 120, "ffdc8070"]],
+}
 ## 창문과 등의 불빛: [가운데 x, y, 반지름, 색]. 화면 좌표(1920x1080)
 const LIGHTS := {
 	"garage": [[208, 62, 120, "fff2b058"], [1712, 62, 120, "fff2b058"], [980, 520, 300, "ffb05070"], [980, 400, 130, "ffe0a060"]],

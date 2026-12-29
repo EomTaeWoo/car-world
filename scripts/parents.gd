@@ -8,7 +8,7 @@ const FONT := preload("res://assets/fonts/Pretendard-SemiBold.otf")
 const HoldButton := preload("res://scripts/hold_button.gd")
 const PictureButton := preload("res://scripts/picture_button.gd")
 const INK := Color("4a4458")
-const PANEL := Rect2(480, 130, 960, 820)
+const PANEL := Rect2(480, 130, 960, 880)
 const ROWS := {"sound": "모든 소리", "music": "배경음악", "voice": "음성 안내"}
 
 var switches := {}                       # 이름 → 스위치 버튼
@@ -90,6 +90,7 @@ func _draw() -> void:
 	draw_string(FONT, at + Vector2(480, 232), "부모님 설정", HORIZONTAL_ALIGNMENT_CENTER, 960, 64, INK)
 	draw_string(FONT, at + Vector2(480, 860), "코인, 자동차, 도감이 모두 지워지고", HORIZONTAL_ALIGNMENT_CENTER, 960, 34, Color("857d93"))
 	draw_string(FONT, at + Vector2(480, 906), "되돌릴 수 없어요.", HORIZONTAL_ALIGNMENT_CENTER, 960, 34, Color("857d93"))
+	draw_string(FONT, at + Vector2(480, 974), "목소리는 컴퓨터가 만든 합성음이에요 (Supertonic 3)", HORIZONTAL_ALIGNMENT_CENTER, 960, 28, Color("857d93"))
 
 
 func _draw_switch(b: Button, id: String) -> void:
