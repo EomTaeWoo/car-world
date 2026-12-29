@@ -1,6 +1,5 @@
 extends Node2D
-## 마을 화면: 거리 풍경, 내 자동차, 안내자. 미션이 있는 마을은 큰 그림 카드로 고른다.
-## 아직 미션이 없는 마을은 안내자가 "곧 열려요" 하고 알려 준다.
+## 마을 화면: 거리 풍경, 내 자동차, 안내자. 놀 곳은 큰 그림 카드로 고른다.
 
 signal mission_chosen(id: String)
 
@@ -84,9 +83,6 @@ func _guide(next: Dictionary) -> void:
 	if not next.is_empty():
 		picture = next.picture
 		words = next.guide
-	elif Missions.of(village.id).is_empty():
-		picture = "village_%s" % village.id
-		words = "곧 놀 수 있어요!"
 	else:
 		picture = "village_%s" % World.VILLAGES[mini(here + 1, World.VILLAGES.size() - 1)].id
 		words = "참 잘했어요!"

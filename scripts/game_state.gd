@@ -17,6 +17,7 @@ var garage := {Cars.FIRST_CAR: Cars.PLAIN.duplicate()}     # 가진 자동차 id
 var car := Cars.FIRST_CAR                # 지금 타는 자동차
 var items: Array[String] = []            # 코인으로 산 꾸미기("wheel/star" 꼴)
 var snacks := {}                         # 먹어 본 간식 id → 먹은 횟수(도감)
+var finale_seen := false                 # 마을 5개 축하를 보았는지
 var car_color: String:                   # 지금 타는 자동차의 색
 	get:
 		return garage[car].color
@@ -180,6 +181,26 @@ func celebrated() -> void:
 	_commit()
 
 
+## 마을 하나를 다 했는지: 미션 마을은 미션 전부, 튜닝마을은 자동차 사기, 자동차극장은 간식 먹기
+func is_village_done(id: String) -> bool:
+	match id:
+		"tuning":
+			return garage.size() > 1
+		"cinema":
+			return not snacks.is_empty()
+	return next_mission(id).is_empty()
+
+
+## 마을 5개를 모두 했는데 아직 축하하지 않았는지
+func finale_waiting() -> bool:
+	return not finale_seen and World.VILLAGES.all(func(v: Dictionary) -> bool: return is_village_done(v.id))
+
+
+func see_finale() -> void:
+	finale_seen = true
+	_commit()
+
+
 ## 지금 놀 수 있는 가장 먼 마을(잠긴 마을 안내에 쓴다)
 func last_unlocked() -> String:
 	var last := World.FIRST_VILLAGE
@@ -211,6 +232,7 @@ func load_game() -> void:
 			if _count(eaten.get(entry.id)) > 0:
 				snacks[entry.id] = _count(eaten[entry.id])
 	intro_done = data.get("intro_done") is bool and data.intro_done
+	finale_seen = data.get("finale_seen") is bool and data.finale_seen
 	cleared = []
 	var done: Variant = data.get("cleared")
 	if done is Array:
@@ -261,7 +283,7 @@ func _load_cars(data: Dictionary) -> void:
 func _commit() -> void:
 	SaveStore.write(JSON.stringify({
 		"version": 1, "coins": coins, "stickers": stickers, "unlocked": unlocked, "car_color": car_color,
-		"intro_done": intro_done, "cleared": cleared, "trophies": trophies, "garage": garage, "car": car, "items": items, "snacks": snacks,
+		"intro_done": intro_done, "cleared": cleared, "trophies": trophies, "garage": garage, "car": car, "items": items, "snacks": snacks, "finale_seen": finale_seen,
 		"to_celebrate": to_celebrate}))
 	changed.emit()
 

@@ -16,6 +16,14 @@ const MISSIONS := {
 		{"id": "signal", "name": "신호등 출발", "guide": "초록불에 출발해요!", "picture": "signal", "trophy": "trophy_signal",
 			"script": "res://scripts/mission_signal.gd"},
 	],
+	"study": [
+		{"id": "count", "name": "숫자 세기", "guide": "몇 개인지 세어 봐요!", "picture": "icon_count.svg",
+			"script": "res://scripts/mission_count.gd"},
+		{"id": "shape", "name": "색깔과 모양", "guide": "똑같은 모양을 찾아요!", "picture": "icon_shape.svg",
+			"script": "res://scripts/mission_shape.gd"},
+		{"id": "sign", "name": "표지판", "guide": "똑같은 표지판을 찾아요!", "picture": "sign_stop.svg",
+			"script": "res://scripts/mission_sign.gd"},
+	],
 }
 
 const FIRST_COINS := 5              # 처음 깼을 때
@@ -55,6 +63,36 @@ const SIGNAL_YELLOW := 0.7
 ## 빨간불에 누르면 적어도 이만큼은 다시 기다린다. 계속 눌러도 끝없이 늘지 않게 신호등마다 횟수를 정해 둔다.
 const SIGNAL_WAIT_AGAIN := 1.4
 const SIGNAL_WAIT_LIMIT := 2
+
+
+## 공부마을 문제: 이만큼 틀리면 정답이 살짝 커졌다 작아지며 알려 준다
+const QUIZ_HELP := 2
+
+## 숫자 세기: 차례마다 셀 것과 개수의 범위, 보기 개수
+const COUNT_ROUNDS: Array[Dictionary] = [
+	{"thing": "car", "from": 1, "to": 3}, {"thing": "wheel", "from": 2, "to": 4},
+	{"thing": "car", "from": 3, "to": 5}, {"thing": "wheel", "from": 3, "to": 5},
+]
+const COUNT_MAX := 5
+const COUNT_CHOICES := 3
+
+## 색깔·모양: 차례마다 무엇이 다른 보기를 섞는지(색만, 모양만, 둘 다)와 보기 개수
+const SHAPE_ROUNDS: Array[Dictionary] = [
+	{"by": "color", "choices": 3}, {"by": "shape", "choices": 3}, {"by": "both", "choices": 3}, {"by": "both", "choices": 4},
+]
+const SHAPES := {"circle": "동그라미", "square": "네모", "triangle": "세모", "star": "별", "heart": "하트", "flower": "꽃"}
+const SHAPE_COLORS := {
+	"red": ["빨간", Color("f04a3c")], "yellow": ["노란", Color("ffc92e")], "blue": ["파란", Color("3d9bf0")],
+	"green": ["초록", Color("5cc94a")], "purple": ["보라", Color("a066ee")],
+}
+
+## 신호 표지판: 차례마다 보기 개수, 표지판과 뜻, 뜻 그림을 보여 주는 시간(초)
+const SIGN_ROUNDS: Array[int] = [2, 3, 3, 4]
+const SIGNS := {
+	"stop": "멈춰요!", "cross": "손 들고 건너요!", "signal": "초록불에 가요!",
+	"parking": "여기에 세워요!", "noentry": "들어가면 안 돼요!", "bike": "자전거가 다녀요!",
+}
+const SIGN_SHOW := 2.8
 
 
 ## 받을 수 있는 트로피 전부(진열장에 놓이는 순서)
