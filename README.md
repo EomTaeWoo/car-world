@@ -2,18 +2,20 @@
 
 3세 이상 아이가 자동차를 타고 마을 5개를 돌아다니는 놀이 게임입니다. Godot 4.3 / GDScript, 1920x1080, 터치 우선.
 
-## 지금 되는 것 (단계 2까지)
+## 지금 되는 것 (단계 3까지)
 
 - 시작 의식: 내 자동차 색 고르기 → 친구 자동차와 인사 → 내 차고 받기
 - 정비소마을 미션 3종: 타이어 끼우기, 기름 넣기, 세차하기. 틀려도 벌칙 없이 다시 합니다
 - 미션을 깨면 코인과 별 스티커를 받고, 3종을 모두 깨면 레이싱마을이 열립니다
 - 레이싱마을 게임 2종: 친구들과 달리기, 신호등 출발. 순위도 벌칙도 없이 모두 함께 축하합니다
 - 게임을 깨면 트로피를 받아 진열장에 모으고, 2종을 모두 깨면 튜닝마을이 열립니다
+- 튜닝마을 자동차 상점: 코인으로 자동차 6대를 삽니다. 모자라면 미션 마을로 안내합니다. 한 대를 사면 자동차극장이 열립니다
+- 꾸미기와 내 차고: 자동차마다 색 9가지, 스티커 7가지, 바퀴 7가지를 바꾸고, 골라 탄 자동차가 월드맵·마을·미션에 나옵니다
 - 바다 위 섬 월드맵: 정비소마을 → 레이싱마을 → 튜닝마을 → 자동차극장 → 공부마을
 - 열린 마을을 누르면 자동차가 길을 따라 달려가 마을로 들어갑니다. 잠긴 마을은 흔들리며 그림 말풍선으로 안내합니다
-- 코인·별 스티커·트로피·열린 마을·깬 미션·자동차 색을 브라우저(localStorage)에 저장합니다
+- 코인·별 스티커·트로피·열린 마을·깬 미션·자동차와 꾸미기를 브라우저(localStorage)에 저장합니다
 
-튜닝마을부터는 아직 미션이 없습니다([개발 계획](docs/02-development-plan.md)). 보상과 미션 수치는 `data/mission_data.gd`에 있습니다.
+자동차극장부터는 아직 놀거리가 없습니다([개발 계획](docs/02-development-plan.md)). 보상과 미션 수치는 `data/mission_data.gd`, 자동차와 꾸미기 값은 `data/car_data.gd`에 있습니다.
 
 ## 조작
 
@@ -29,6 +31,8 @@
 | 달리기 | 큰 버튼을 톡톡 누르기 | Space |
 | 신호등 출발 | 초록불에 큰 버튼 누르기 | Space |
 | 트로피 보기 | 트로피 그림 누르기 | 화살표와 Enter |
+| 자동차·꾸미기 사기 | 카드를 눌러 보고, 값이 적힌 버튼 누르기 | 화살표와 Enter |
+| 자동차 골라 타기 | 내 차고에서 자동차 누르기 | 화살표와 Enter |
 | 빵빵 | 자동차 누르기 | |
 
 ## 실행·테스트·빌드
@@ -39,6 +43,7 @@ godot --path .                                                                # 
 godot --headless --fixed-fps 60 --path . res://tests/stage0_flow.tscn         # 단계 0 확인(PASS/FAIL, 종료 코드)
 godot --headless --fixed-fps 60 --path . res://tests/stage1_flow.tscn         # 시작 의식 → 미션 3종 → 해금을 끝까지 플레이
 godot --headless --fixed-fps 60 --path . res://tests/stage2_flow.tscn         # 달리기 → 신호등 출발 → 트로피 → 튜닝마을 해금
+godot --headless --fixed-fps 60 --path . res://tests/stage3_flow.tscn         # 자동차 사기 → 꾸미기 → 골라 타기 → 자동차극장 해금
 OUT_DIR=/tmp xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 1920x1080 res://tests/stage0_screenshots.tscn
 mkdir -p build/web && godot --headless --path . --export-release "Web" build/web/index.html
 ```
@@ -46,6 +51,7 @@ mkdir -p build/web && godot --headless --path . --export-release "Web" build/web
 ## 그림 만들기
 
 월드맵·마을·자동차는 `tools/art/build_3d.py`가 Blender(bpy)로 모델을 만들어 렌더링한 오리지널 그림입니다.
+자동차 종류별 바퀴·스티커 자리(`data/car_shapes.json`)도 함께 쓰므로, 바꾸면 `shop_car:<이름>`을 다시 만듭니다.
 마을 자리와 길은 `data/map_layout.json` 하나를 게임과 렌더러가 함께 쓰므로, 바꾸면 `map`을 다시 만듭니다.
 
 ```sh

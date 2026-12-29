@@ -4,6 +4,7 @@ extends Node
 
 const World := preload("res://data/world_data.gd")
 const Missions := preload("res://data/mission_data.gd")
+const Cars := preload("res://data/car_data.gd")
 const Burst := preload("res://scripts/burst.gd")
 const Intro := preload("res://scripts/intro.gd")
 const MAP := preload("res://scenes/world_map.tscn")
@@ -12,7 +13,7 @@ const COIN := preload("res://assets/sprites/coin.svg")
 const STAR := preload("res://assets/sprites/star.svg")
 const FADE := 0.25
 
-var place := ""                          # intro / map / village / mission
+var place := ""                          # intro / map / village / mission(미션과 튜닝마을 가게)
 var screen: Node2D                       # 지금 화면
 var village_id := ""                     # 지금 있는 마을
 var switching := false
@@ -86,9 +87,21 @@ func _make_village(id: String) -> Node2D:
 
 
 func _make_mission(id: String) -> Node2D:
+	if not Cars.place(id).is_empty():
+		return _make_shop(id)
 	var mission: Node2D = load(Missions.find(village_id, id).script).new()
 	mission.completed.connect(_reward.bind(mission, id))
 	return mission
+
+
+func _make_shop(id: String) -> Node2D:
+	var shop: Node2D = load(Cars.place(id).script).new()
+	shop.paid.connect(_pay)
+	shop.village_opened.connect(go_map)
+	shop.earn_chosen.connect(func(village: String) -> void:
+		GameState.current_village = village
+		go_village(village))
+	return shop
 
 
 func _switch(where: String, make: Callable) -> void:
@@ -142,6 +155,25 @@ func _reward(mission: Node2D, id: String) -> void:
 		go_map()
 	else:
 		go_village(village_id)
+
+
+## 코인을 냈다: 코인이 HUD에서 자동차 쪽으로 날아간다. 저장과 숫자는 이미 바뀌어 있다.
+func _pay(amount: int, at: Vector2) -> void:
+	for i in mini(amount, 10):
+		var s := Sprite2D.new()
+		s.texture = COIN
+		s.scale = Vector2(0.42, 0.42)
+		s.position = hud.coin_target()
+		s.z_index = 40
+		s.hide()
+		$HUD.add_child(s)
+		var go := create_tween()
+		go.tween_interval(i * 0.07)
+		go.tween_callback(s.show)
+		go.tween_property(s, "position", at + screen.position, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+		go.tween_callback(func() -> void:
+			Sound.play("coin")
+			s.queue_free())
 
 
 ## 새로 받은 트로피를 크게 보여 준다. 진열장은 마을 화면에서 볼 수 있다.

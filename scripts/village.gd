@@ -6,6 +6,7 @@ signal mission_chosen(id: String)
 
 const World := preload("res://data/world_data.gd")
 const Missions := preload("res://data/mission_data.gd")
+const Cars := preload("res://data/car_data.gd")
 const Car := preload("res://scripts/car.gd")
 const NpcCar := preload("res://scripts/npc_car.gd")
 const PictureBubble := preload("res://scripts/picture_bubble.gd")
@@ -38,10 +39,13 @@ func _ready() -> void:
 	add_child(guide)
 	var missions := Missions.of(village.id)
 	var next: Dictionary = GameState.next_mission(village.id)
+	if village.id == "tuning":           # 미션 대신 가게 세 곳
+		missions = Cars.PLACES
+		next = Cars.PLACES[0 if GameState.garage.size() == 1 else 1]
 	var left := (World.SIZE.x - missions.size() * CARD.x - (missions.size() - 1) * CARD_GAP) / 2.0
 	for i in missions.size():
 		var m: Dictionary = missions[i]
-		var card := PictureButton.new(load("res://assets/sprites/%s.webp" % m.picture), Vector2(left + i * (CARD.x + CARD_GAP), CARD_TOP), CARD)
+		var card := PictureButton.new(_picture(m.picture), Vector2(left + i * (CARD.x + CARD_GAP), CARD_TOP), CARD)
 		card.caption = m.name
 		card.badge = STAR if GameState.is_cleared(village.id, m.id) else null
 		card.pulse = not next.is_empty() and next.id == m.id
@@ -82,7 +86,11 @@ func _guide(next: Dictionary) -> void:
 	else:
 		picture = "village_%s" % World.VILLAGES[mini(here + 1, World.VILLAGES.size() - 1)].id
 		words = "참 잘했어요!"
-	bubble.popup(Vector2(1640, 640), [load("res://assets/sprites/%s.webp" % picture)], words)
+	bubble.popup(Vector2(1640, 640), [_picture(picture)], words)
+
+
+static func _picture(file: String) -> Texture2D:
+	return load("res://assets/sprites/%s" % (file if "." in file else file + ".webp"))
 
 
 ## 그림 위에 보이지 않는 누름 영역을 붙인다

@@ -1,0 +1,9 @@
+{
+	"basic":  {"view": 3.7, "lift": 0.85, "map_view": 3.6, "map_lift": 0.7, "wheel_x": 0.84, "wheels": [-0.78, 0.78], "sticker": [0.97, 0.0, 0.76]},
+	"truck":  {"view": 4.2, "lift": 1.05, "map_view": 4.2, "map_lift": 0.9, "wheel_x": 0.88, "wheels": [-0.75, 1.0], "sticker": [0.98, 0.12, 0.7]},
+	"bus":    {"view": 4.2, "lift": 1.05, "map_view": 4.2, "map_lift": 0.9, "wheel_x": 0.88, "wheels": [-0.8, 1.0], "sticker": [1.0, 0.1, 0.72]},
+	"police": {"view": 4.2, "lift": 1.05, "map_view": 4.2, "map_lift": 0.9, "wheel_x": 0.84, "wheels": [-0.78, 0.78], "sticker": [0.99, 0.0, 0.76]},
+	"fire":   {"view": 4.2, "lift": 1.05, "map_view": 4.2, "map_lift": 0.9, "wheel_x": 0.88, "wheels": [-0.75, 1.0], "sticker": [0.98, 0.12, 0.72]},
+	"sports": {"view": 4.2, "lift": 1.05, "map_view": 4.2, "map_lift": 0.9, "wheel_x": 0.92, "wheels": [-0.82, 0.9], "sticker": [1.03, 0.04, 0.66]},
+	"camper": {"view": 4.2, "lift": 1.05, "map_view": 4.2, "map_lift": 0.9, "wheel_x": 0.88, "wheels": [-0.75, 1.0], "sticker": [1.0, 0.12, 0.72]}
+}

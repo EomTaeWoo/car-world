@@ -127,7 +127,7 @@ func opened() -> void:
 	check(rewards(25, 5) and GameState.trophies == ["trophy_run", "trophy_signal"], "신호등 보상: 코인 5, 별 1, 트로피")
 	await shot("opened")
 	await visit("tuning")
-	check(main.screen.cards.is_empty() and main.screen.shelf_button == null and main.screen.bubble.visible, "튜닝마을은 곧 열린다고 안내한다")
+	check(main.screen.shelf_button == null and main.screen.bubble.visible, "새로 열린 튜닝마을에 들어간다")
 	tap(center(main.hud.back))
 	await wait(0.9)
 
