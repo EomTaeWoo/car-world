@@ -1,12 +1,19 @@
 extends Node2D
 ## 자동차 캐릭터. 원점은 땅에 닿는 가운데. 그림은 tools/art/build_3d.py가 만든 3D 렌더링 시트.
 ## 월드맵(BIG = false)은 16방향, 마을 화면(BIG = true)은 오른쪽 앞에서 본 큰 그림을 쓴다.
+## 종류·색·스티커·바퀴는 지금 타는 자동차를 따른다. `look`을 주면 그 모습으로 보인다(상점, 차고).
 ## `speed`가 0보다 크면 바퀴가 돌고 통통 튄다.
 
 const World := preload("res://data/world_data.gd")
+const Cars := preload("res://data/car_data.gd")
+const Decor := preload("res://scripts/car_decor.gd")
 const PAINT := preload("res://scripts/car_paint.gdshader")
 const HAPPY_FRAME := 4
 const IDLE_FRAME := 0
+const BIG_ELEVATION := 14.0              # 마을용 그림의 카메라 각도와 자동차가 돌아선 각도(도)
+const BIG_TURN := 38.0
+const BIG_UNIT := 159.0                  # 모델 1단위를 보여 줄 크기(px). 종류가 달라도 같은 크기로 보인다
+const MAP_UNIT := 49.8
 const WHEEL_FRAMES := 4                  # 바퀴살 60도를 네 장에 나눠 그렸다
 const WHEEL_ADVANCE := 0.26              # 그림 한 장마다 도는 각도(라디안, 15도)
 
@@ -14,9 +21,12 @@ var big := false
 var speed := 0.0                         # 지금 달리는 속도(화면 px/초). 0이면 서 있다
 var heading := Vector2.DOWN              # 화면에서 바라보는 방향(월드맵만)
 var tint := Color.TRANSPARENT            # 손님 자동차의 색. 투명이면 내 자동차 색
+var look := {}                           # {"car", "color", "sticker", "wheel"}. 비었으면 지금 타는 자동차
 var frames_seen := {}                    # 보여 준 그림 번호(테스트가 본다)
 
 var _sprite := Sprite2D.new()
+var _decor := Decor.new()
+var _model := ""
 var _time := 0.0
 var _roll := 0.0
 var _happy := 0.0
@@ -29,17 +39,12 @@ func _init(use_big := false) -> void:
 
 
 func _ready() -> void:
-	_sprite.texture = preload("res://assets/sprites/car_big.webp") if big else preload("res://assets/sprites/car_map.webp")
 	_sprite.hframes = 3 if big else 4
 	_sprite.vframes = 2 if big else 4
-	_sprite.scale = Vector2.ONE * (0.92 if big else 0.7)
-	# 그림에서 바퀴가 닿는 땅은 가운데보다 아래다(렌더링 카메라의 높이와 각도에서 나온 값)
-	_sprite.offset = Vector2(0, -142 if big else -32)
 	var paint := ShaderMaterial.new()
 	paint.shader = PAINT
-	paint.set_shader_parameter("mask", preload("res://assets/sprites/car_big_mask.webp") if big
-		else preload("res://assets/sprites/car_map_mask.webp"))
 	_sprite.material = paint
+	_sprite.add_child(_decor)
 	add_child(_sprite)
 	_repaint()
 	GameState.changed.connect(_repaint)
@@ -61,11 +66,14 @@ func _process(delta: float) -> void:
 	_sprite.scale.y = _sprite.scale.x * squash
 	if not big:
 		_sprite.frame = direction_frame(heading)
+		_decor.turn = _sprite.frame * TAU / 16.0
 	elif _happy > 0.0:
 		_sprite.frame = HAPPY_FRAME
 	else:
 		_sprite.frame = int(_roll / WHEEL_ADVANCE) % WHEEL_FRAMES if speed > 0.0 else IDLE_FRAME
 	frames_seen[_sprite.frame] = true
+	_decor.roll = _roll
+	_decor.queue_redraw()
 	queue_redraw()
 
 
@@ -103,5 +111,42 @@ func cheer() -> void:
 	_jump.tween_property(self, "_lift", 0.0, 0.42).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BOUNCE)
 
 
+## 지금 보이는 모습
+func shown() -> Dictionary:
+	if tint.a > 0.0:                     # 손님은 꾸미지 않은 승용차
+		return Cars.PLAIN.merged({"car": Cars.FIRST_CAR})
+	return GameState.look() if look.is_empty() else look
+
+
+## 다른 모습으로 바꿔 보여 준다. 빈 사전이면 지금 타는 자동차로 돌아온다.
+func wear(new_look: Dictionary) -> void:
+	look = new_look
+	_repaint()
+
+
 func _repaint() -> void:
-	(_sprite.material as ShaderMaterial).set_shader_parameter("paint", tint if tint.a > 0.0 else World.CAR_COLORS[GameState.car_color])
+	var now := shown()
+	var paint := _sprite.material as ShaderMaterial
+	if now.car != _model:
+		_model = now.car
+		_load_model(paint)
+	paint.set_shader_parameter("paint", tint if tint.a > 0.0 else Cars.paint(now.color))
+	_decor.wear(now)
+
+
+func _load_model(paint: ShaderMaterial) -> void:
+	var kind := "big" if big else "map"
+	var file := "car_%s" % kind if _model == Cars.FIRST_CAR else "%s_%s" % [_model, kind]
+	_sprite.texture = load("res://assets/sprites/%s.webp" % file)
+	paint.set_shader_parameter("mask", load("res://assets/sprites/%s_mask.webp" % file))
+	var shape: Dictionary = Cars.SHAPES.data[_model]
+	var unit: float = _sprite.texture.get_width() / _sprite.hframes / (shape.view if big else shape.map_view)
+	_sprite.scale = Vector2.ONE * (BIG_UNIT if big else MAP_UNIT) / unit
+	_decor.shape = shape
+	_decor.unit = unit
+	_decor.lift = shape.lift if big else shape.map_lift
+	_decor.elevation = deg_to_rad(BIG_ELEVATION if big else World.LAYOUT.data.elevation)
+	_decor.turn = deg_to_rad(BIG_TURN) if big else 0.0
+	# 그림에서 바퀴가 닿는 땅은 가운데보다 아래다(렌더링 카메라의 높이와 각도에서 나온 값)
+	_sprite.offset = Vector2(0, -_decor.lift * cos(_decor.elevation) * unit)
+	_decor.base = _sprite.offset

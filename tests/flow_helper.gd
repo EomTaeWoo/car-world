@@ -1,6 +1,8 @@
 extends Node
 ## 단계별 확인 스크립트가 함께 쓰는 도우미: 실제 터치·키 입력, 기다리기, 판정, 화면 저장.
 ## OUT_DIR을 주면 화면마다 <prefix>_*.png를 남긴다(화면이 있을 때만).
+## 그때는 화면을 저장할 때만 그려서 빨리 끝난다. 시간이 실제보다 빨리 흐르므로 --fixed-fps 60이 꼭 필요하고,
+## GPU 파티클을 쓰게 되면 이 방식은 빼야 한다.
 
 const SaveStore := preload("res://scripts/save_store.gd")
 const World := preload("res://data/world_data.gd")
@@ -13,6 +15,7 @@ var prefix := "st"
 
 
 func start() -> void:
+	RenderingServer.render_loop_enabled = not shooting()
 	if main:
 		main.queue_free()
 		await wait(0.1)
@@ -79,10 +82,17 @@ func drag(at: Vector2) -> void:
 
 
 func shot(title: String) -> void:
-	if not OS.has_environment("OUT_DIR") or DisplayServer.get_name() == "headless":
+	if not shooting():
 		return
-	await RenderingServer.frame_post_draw
+	RenderingServer.render_loop_enabled = true
+	for i in 5:
+		await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("%s/%s_%s.png" % [OS.get_environment("OUT_DIR"), prefix, title])
+	RenderingServer.render_loop_enabled = false
+
+
+func shooting() -> bool:
+	return OS.has_environment("OUT_DIR") and DisplayServer.get_name() != "headless"
 
 
 func press(code: Key) -> void:

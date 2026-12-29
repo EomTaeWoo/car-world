@@ -7,6 +7,7 @@ var picture: Texture2D
 var fill := Color.WHITE
 var margin := 22.0
 var caption := ""
+var room_below := 0.0                    # 그림 아래에 비워 둘 높이(값 자리)
 var badge: Texture2D                     # 오른쪽 위에 붙는 작은 그림(깬 미션의 별)
 var pulse := false                       # "이걸 눌러요" 하고 커졌다 작아진다
 var silent := false
@@ -65,7 +66,7 @@ func _draw() -> void:
 	box.shadow_size = 8
 	box.shadow_offset = Vector2(0, 5)
 	draw_style_box(box, Rect2(Vector2.ZERO, size))
-	var room := size - Vector2(margin, margin) * 2.0 - Vector2(0, 52 if caption != "" else 0)
+	var room := size - Vector2(margin, margin) * 2.0 - Vector2(0, room_below + (52.0 if caption != "" else 0.0))
 	if picture:
 		var fit := minf(room.x / picture.get_width(), room.y / picture.get_height())
 		var shown := picture.get_size() * fit

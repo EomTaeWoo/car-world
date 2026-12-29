@@ -1,17 +1,25 @@
 extends Node
-## 저장되는 상태(autoload `GameState`): 코인, 별 스티커, 열린 마을, 내 자동차 색, 시작 의식, 깬 미션, 트로피.
+## 저장되는 상태(autoload `GameState`): 코인, 별 스티커, 열린 마을, 내 자동차들과 꾸미기, 시작 의식, 깬 미션, 트로피.
 ## 값은 아래 함수로만 바꾼다. 바뀔 때마다 바로 저장하고 `changed`를 보낸다.
 
 signal changed
 
 const World := preload("res://data/world_data.gd")
 const Missions := preload("res://data/mission_data.gd")
+const Cars := preload("res://data/car_data.gd")
 const SaveStore := preload("res://scripts/save_store.gd")
 
 var coins := 0
 var stickers := 0
 var unlocked: Array[String] = []
-var car_color := World.DEFAULT_CAR_COLOR
+var garage := {Cars.FIRST_CAR: Cars.PLAIN.duplicate()}     # 가진 자동차 id → 꾸민 모습{"color", "sticker", "wheel"}
+var car := Cars.FIRST_CAR                # 지금 타는 자동차
+var items: Array[String] = []            # 코인으로 산 꾸미기("wheel/star" 꼴)
+var car_color: String:                   # 지금 타는 자동차의 색
+	get:
+		return garage[car].color
+	set(id):
+		garage[car].color = id
 
 var intro_done := false                  # 시작 의식을 마쳤는지
 var cleared: Array[String] = []          # 깬 미션("garage/tire" 꼴)
@@ -47,8 +55,63 @@ func unlock(id: String) -> void:
 
 
 func set_car_color(id: String) -> void:
-	if World.CAR_COLORS.has(id):
-		car_color = id
+	dress("color", id)
+
+
+## 자동차 한 대의 모습. id를 주지 않으면 지금 타는 자동차
+func look(id := car) -> Dictionary:
+	return garage[id].merged({"car": id})
+
+
+func owns_car(id: String) -> bool:
+	return garage.has(id)
+
+
+## 자동차를 산다. 산 자동차를 바로 타고, 처음 샀으면 다음 마을이 열린다. 코인이 모자라거나 이미 있으면 ok가 false
+func buy_car(id: String) -> Dictionary:
+	var result := {"ok": false, "opened": ""}
+	var want := Cars.find(id)
+	if want.is_empty() or owns_car(id) or coins < want.price:
+		return result
+	coins -= want.price
+	garage[id] = Cars.PLAIN.merged({"color": want.color}, true)
+	car = id
+	result.ok = true
+	if not is_unlocked(Cars.OPENS):
+		result.opened = Cars.OPENS
+		unlocked.append(Cars.OPENS)
+		to_celebrate = Cars.OPENS
+	_commit()
+	return result
+
+
+func ride(id: String) -> void:
+	if owns_car(id):
+		car = id
+		_commit()
+
+
+func owns_item(kind: String, id: String) -> bool:
+	var want := Cars.item(kind, id)
+	return not want.is_empty() and (want.price == 0 or "%s/%s" % [kind, id] in items)
+
+
+## 꾸미기를 사서 지금 타는 자동차에 바로 붙인다
+func buy_item(kind: String, id: String) -> bool:
+	var want := Cars.item(kind, id)
+	if want.is_empty() or owns_item(kind, id) or coins < want.price:
+		return false
+	coins -= want.price
+	items.append("%s/%s" % [kind, id])
+	garage[car][kind] = id
+	_commit()
+	return true
+
+
+## 가진 꾸미기를 지금 타는 자동차에 붙인다
+func dress(kind: String, id: String) -> void:
+	if owns_item(kind, id):
+		garage[car][kind] = id
 		_commit()
 
 
@@ -119,8 +182,7 @@ func load_game() -> void:
 		for v in World.VILLAGES:
 			if v.id in saved and not is_unlocked(v.id):
 				unlocked.append(v.id)
-	var color: Variant = data.get("car_color")
-	car_color = color if color is String and World.CAR_COLORS.has(color) else World.DEFAULT_CAR_COLOR
+	_load_cars(data)
 	intro_done = data.get("intro_done") is bool and data.intro_done
 	cleared = []
 	var done: Variant = data.get("cleared")
@@ -140,10 +202,39 @@ func load_game() -> void:
 	changed.emit()
 
 
+func _load_cars(data: Dictionary) -> void:
+	items = []
+	var bought: Variant = data.get("items")
+	if bought is Array:
+		for kind: String in Cars.ITEMS:
+			for entry: Dictionary in Cars.ITEMS[kind]:
+				if entry.price > 0 and "%s/%s" % [kind, entry.id] in bought:
+					items.append("%s/%s" % [kind, entry.id])
+	garage = {Cars.FIRST_CAR: Cars.PLAIN.duplicate()}
+	car = Cars.FIRST_CAR
+	# 단계 2까지의 저장에는 자동차 색 하나만 있다
+	var color: Variant = data.get("car_color")
+	if color is String and owns_item("color", color):
+		garage[car].color = color
+	var saved: Variant = data.get("garage")
+	if saved is Dictionary:
+		for entry in Cars.CARS:
+			if not saved.get(entry.id) is Dictionary:
+				continue
+			garage[entry.id] = Cars.PLAIN.merged({"color": entry.color}, true)
+			for kind: String in Cars.ITEMS:
+				var worn: Variant = saved[entry.id].get(kind)
+				if worn is String and owns_item(kind, worn):
+					garage[entry.id][kind] = worn
+	var riding: Variant = data.get("car")
+	if riding is String and owns_car(riding):
+		car = riding
+
+
 func _commit() -> void:
 	SaveStore.write(JSON.stringify({
 		"version": 1, "coins": coins, "stickers": stickers, "unlocked": unlocked, "car_color": car_color,
-		"intro_done": intro_done, "cleared": cleared, "trophies": trophies,
+		"intro_done": intro_done, "cleared": cleared, "trophies": trophies, "garage": garage, "car": car, "items": items,
 		"to_celebrate": to_celebrate}))
 	changed.emit()
 

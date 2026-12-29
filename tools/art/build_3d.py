@@ -15,6 +15,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 LAYOUT = json.loads((ROOT / "data/map_layout.json").read_text())
 PREVIEW = "--preview" in sys.argv
 OUT = pathlib.Path(sys.argv[sys.argv.index("--out") + 1]) if "--out" in sys.argv else ROOT / "assets/sprites"
+SHAPES = json.loads((ROOT / "data/car_shapes.json").read_text())      # 자동차 종류별 카메라와 바퀴·스티커 자리(게임과 함께 쓴다)
 SAMPLES = 10 if PREVIEW else 40
 SIN = math.sin(math.radians(LAYOUT["elevation"]))
 CANVAS = (2560, 1440)          # 월드맵 그림(화면 1920x1080의 바깥까지)
@@ -629,6 +630,103 @@ def c_police(g, happy):
         g.star((k * .985, .1, .78), .2, "FFD93D", .02, rot=(90, 0, 90))
 
 
+# ---------------------------------------------------------------- 상점 자동차(차체는 게임이 색을 입힌다)
+
+def windows(g, spots, x, z, size):
+    glass = mat(*GLASS)
+    for k in (-1, 1):
+        for y in spots:
+            g.blob((k * x, y, z), size, glass, e=.45)
+
+
+def s_truck(g, paint, happy, spin):
+    """짐칸에 상자와 공을 실은 트럭"""
+    g.blob((0, -.55, 1.02), (.95, .82, .8), paint, e=.45)
+    g.blob((0, -1.2, 1.44), (.76, .16, .27), mat(*GLASS), e=.45)
+    windows(g, (-.5,), .9, 1.4, (.1, .4, .25))
+    g.box((0, .85, .62), (1.72, 1.7, .3), "6B6478", r=.08)
+    for k in (-1, 1):
+        g.box((k * .88, .87, .98), (.14, 1.66, .5), paint, r=.06)
+    g.box((0, 1.68, .98), (1.86, .14, .5), paint, r=.06)
+    g.box((-.38, .72, 1.18), (.72, .72, .72), "D59A5B", r=.05, bump=.3)
+    g.box((-.38, .35, 1.18), (.74, .03, .14), "F3D9A2", r=.01); g.box((-.38, .72, 1.55), (.14, .74, .03), "F3D9A2", r=.01)
+    g.blob((.42, .6, 1.2), (.36,) * 3, "FF8FC0"); g.blob((.35, 1.28, 1.14), (.32,) * 3, "5BC8F0"); g.blob((-.35, 1.32, 1.1), (.28,) * 3, "FFD93D")
+    wheels(g, spin, ys=SHAPES["truck"]["wheels"], x=.88)
+    face(g, happy)
+
+
+def s_bus(g, paint, happy, spin):
+    g.blob((0, .15, 1.12), (.98, 1.5, .92), paint, e=.4)
+    g.blob((0, .15, 1.98), (.84, 1.3, .12), "FFFFFF", e=.5)
+    g.blob((0, -1.24, 1.55), (.78, .14, .3), mat(*GLASS), e=.45)
+    windows(g, (-.75, .1, .95), .93, 1.5, (.09, .34, .26))
+    for k in (-1, 1):
+        g.box((k * .97, .15, 1.08), (.04, 2.5, .1), "FFFFFF", r=.02)
+    wheels(g, spin, ys=SHAPES["bus"]["wheels"], x=.88)
+    face(g, happy)
+
+
+def s_police(g, paint, happy, spin):
+    car(g, paint, happy=happy, spin=spin)
+    g.blob((0, .1, .5), (.965, 1.2, .26), "FFFFFF", e=.6)
+    g.box((0, .15, 1.8), (.9, .24, .08), "4A4458", r=.03)
+    g.blob((-.26, .15, 1.93), (.22, .16, .16), "F0453A", glow=.6); g.blob((.26, .15, 1.93), (.22, .16, .16), "3C8DFF", glow=.6)
+
+
+def s_fire(g, paint, happy, spin):
+    g.blob((0, -.45, 1.0), (.96, .9, .78), paint, e=.45)
+    g.blob((0, .75, .85), (.95, 1.0, .5), paint, e=.4)
+    g.blob((0, -1.18, 1.42), (.76, .16, .27), mat(*GLASS), e=.45)
+    windows(g, (-.5,), .9, 1.38, (.1, .4, .25))
+    for k in (-1, 1):
+        g.box((k * .95, .4, 1.04), (.05, 2.1, .1), "FFFFFF", r=.02)
+        g.box((k * .24, .5, 1.72), (.08, 2.5, .08), "F4F1EC", r=.03, rot=(6, 0, 0))
+        g.blob((k * .34, -.5, 1.86), (.2, .17, .16), "4AA3F0", glow=.6)
+    for i in range(8):
+        g.box((0, -.55 + i * .32, 1.61 + i * .034), (.48, .07, .07), "F4F1EC", r=.02)
+    wheels(g, spin, ys=SHAPES["fire"]["wheels"], x=.88)
+    face(g, happy)
+
+
+def s_sports(g, paint, happy, spin):
+    """낮고 넓은 몸, 하얀 줄무늬, 큰 뒷날개"""
+    g.blob((0, .05, .66), (1.02, 1.48, .4), paint, e=.6)
+    g.blob((0, .32, 1.02), (.74, .8, .4), mat(*GLASS), e=.65)
+    g.blob((0, .36, 1.36), (.6, .52, .12), paint, e=.7)
+    for k in (-1, 1):
+        g.box((k * .17, .4, 1.475), (.13, .7, .02), "FFFFFF", r=.01)
+        g.box((k * .6, 1.3, 1.2), (.1, .16, .5), "4A4458", r=.03, rot=(-12, 0, 0))
+        g.blob((k * .62, 1.45, .74), (.18, .08, .09), "FF5A4F", e=.7)
+        g.cyl((k * .35, 1.5, .42), .1, .2, "8F87A6", rot=(90, 0, 0), r=.03)
+        g.blob((k * .97, .85, .82), (.14, .34, .16), paint, e=.7)
+    g.box((0, 1.38, 1.47), (1.95, .46, .11), paint, r=.05, rot=(-8, 0, 0))
+    for k in (-1, 1):
+        g.box((k * .98, 1.38, 1.5), (.09, .52, .26), "FFFFFF", r=.03)
+    wheels(g, spin, ys=SHAPES["sports"]["wheels"], x=.92)
+    face(Group((0, -.17, 0), 0, 1, g), happy)
+
+
+def s_camper(g, paint, happy, spin):
+    """지붕이 높은 집을 업은 캠핑카"""
+    g.blob((0, -.6, .84), (.94, .8, .6), paint, e=.5)
+    g.blob((0, -1.1, 1.28), (.74, .24, .24), mat(*GLASS), e=.5)
+    g.blob((0, .42, 1.3), (.99, 1.2, .96), "FFF6E6", e=.3)
+    g.blob((0, -.72, 1.88), (.9, .5, .34), "FFF6E6", e=.45)
+    g.blob((0, .42, .72), (1.0, 1.21, .32), paint, e=.3)
+    for k in (-1, 1):
+        g.box((k * .99, .85, 1.55), (.08, .66, .56), "B97845", r=.05); g.box((k * 1.02, .85, 1.55), (.06, .5, .4), mat(*GLASS), r=.03)
+        g.box((k * 1.04, .85, 1.55), (.05, .05, .4), "B97845", r=.01)
+        for i in range(5):
+            g.box((k * 1.16, .46 + i * .2, 1.92), (.4, .2, .05), paint if i % 2 == 0 else "FFFFFF", r=.02, rot=(0, k * 28, 0))
+        g.cyl((k * .93, -.68, 1.9), .16, .1, mat(*GLASS), rot=(0, 90, 0), r=.03)
+    g.box((-.4, .95, 2.36), (.24, .24, .36), "D9694A", r=.04); g.box((-.4, .95, 2.55), (.32, .32, .08), "FFFFFF", r=.02)
+    g.blob((.32, .4, 2.36), (.24, 1.0, .07), "FF8FC0", e=.9); g.blob((.32, .4, 2.41), (.06, .9, .04), "FFFFFF", e=.9)
+    wheels(g, spin, ys=SHAPES["camper"]["wheels"], x=.88)
+    face(Group((0, -.1, 0), 0, 1, g), happy)
+
+
+SHOP = {"truck": s_truck, "bus": s_bus, "police": s_police, "fire": s_fire, "sports": s_sports, "camper": s_camper}
+
 CAST = {"guide": (c_guide, -30), "friend_bus": (c_bus, -36), "friend_fire": (c_fire, -36), "friend_police": (c_police, -36)}
 
 # ---------------------------------------------------------------- 장면
@@ -779,13 +877,13 @@ def do_street(vid):
     save(render(CANVAS).convert("RGB"), f"street_{vid}", 88)
 
 
-def car_frame(size, elevation, turn, width, lift, **kw):
+def car_frame(size, elevation, turn, width, lift, build=None, **kw):
     """자동차 한 장과, 색을 입힐 자리(차체)만 흰 마스크 한 장"""
     reset()
     bpy.context.scene.cycles.samples = 8 if PREVIEW else 32
     ortho(width, elevation, (0, 0, lift))
     paint = mat("F2F2F2", .3, 0, .05)
-    car(Group((0, 0, 0), turn), paint, **kw)
+    (build or car)(Group((0, 0, 0), turn), paint, **kw)
     color = render((size, size), True)
     for m in bpy.data.materials:       # 마스크: 차체는 흰빛, 나머지는 검정
         nt = m.node_tree
@@ -1050,13 +1148,26 @@ def do_car_big():
     atlas(f, 3, "car_big")
 
 
+def do_shop_car(name):
+    """상점 자동차 한 종류: 마을용(달리는 바퀴 4장, 기쁜 얼굴)과 월드맵용 16방향"""
+    b, v = SHOP[name], SHAPES[name]
+    f = [car_frame(640, 14, 38, v["view"], v["lift"], b, happy=False, spin=math.radians(15 * i)) for i in range(4)]
+    f.append(car_frame(640, 14, 38, v["view"], v["lift"], b, happy=True, spin=0))
+    atlas(f, 3, f"{name}_big")
+    atlas([car_frame(256, LAYOUT["elevation"], i * 22.5, v["map_view"], v["map_lift"], b, happy=False, spin=i) for i in range(16)], 4, f"{name}_map")
+
+
 if __name__ == "__main__":
-    for target in [a for a in sys.argv[1:] if a in ("map", "villages", "car_map", "car_big", "car_side", "cast", "props", "room", "track", "race_props", "all") or a.startswith("street:")]:
+    for target in [a for a in sys.argv[1:] if a in ("map", "villages", "car_map", "car_big", "car_side", "cast", "props", "room", "track", "race_props", "all") or a.startswith(("street:", "shop_car:"))]:
         if target == "all":
             do_map(); do_villages(); do_car_map(); do_car_big(); do_car_side(); do_cast(); do_props(); do_room(); do_track(); do_race_props()
             for v in (*IDS, "plain"):
                 do_street(v)
+            for name in SHOP:
+                do_shop_car(name)
         elif target.startswith("street:"):
             do_street(target[7:])
+        elif target.startswith("shop_car:"):
+            do_shop_car(target[9:])
         else:
             {"map": do_map, "villages": do_villages, "car_map": do_car_map, "car_big": do_car_big, "car_side": do_car_side, "cast": do_cast, "props": do_props, "room": do_room, "track": do_track, "race_props": do_race_props}[target]()

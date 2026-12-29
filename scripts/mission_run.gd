@@ -2,6 +2,7 @@ extends "res://scripts/race_track.gd"
 ## 직선 달리기: 큰 버튼을 톡톡 누르면 앞으로 달린다. 친구들은 앞서거니 뒤서거니 늘 곁에서 함께 달린다.
 ## 순위와 시간 제한이 없다. 쉬면 친구들도 기다려 준다.
 
+const Cars := preload("res://data/car_data.gd")
 const BAR := Rect2(640, 190, 860, 46)
 
 var started := false
@@ -96,7 +97,7 @@ func _draw_paper() -> void:
 	_pill(Rect2(BAR.position, Vector2(maxf(BAR.size.y, BAR.size.x * t), BAR.size.y)), Color("5cc94a"))
 	_paper.draw_texture_rect(GATE, Rect2(BAR.end + Vector2(-60, -88), Vector2(120, 107)), false)
 	_paper.draw_circle(BAR.position + Vector2(maxf(23.0, BAR.size.x * t), 23), 34.0, Color.WHITE, true, -1.0, true)
-	_paper.draw_circle(BAR.position + Vector2(maxf(23.0, BAR.size.x * t), 23), 26.0, World.CAR_COLORS[GameState.car_color], true, -1.0, true)
+	_paper.draw_circle(BAR.position + Vector2(maxf(23.0, BAR.size.x * t), 23), 26.0, Cars.paint(GameState.car_color), true, -1.0, true)
 	if _count != "":
 		var font := PictureBubble.FONT
 		_paper.draw_string_outline(font, Vector2(460, 560), _count, HORIZONTAL_ALIGNMENT_CENTER, 1000, 260, 50, Color.WHITE)
