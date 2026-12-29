@@ -134,7 +134,7 @@ func furnish(stage: Node2D) -> void:
 	_move_front()
 	if _light.rays > 0:
 		air.add_child(Rays.sky(_light.rays))
-	var sun := Glow.new([[Vector2(1720, -40), 1150.0, Color(Color(_light.sun), 1.0).to_html(false), Color(_light.sun).a]])
+	var sun := Glow.new([[Vector2(1760, 60), 560.0, Color(Color(_light.sun), 1.0).to_html(false), Color(_light.sun).a]])
 	sun.steady = true
 	air.add_child(sun)
 
@@ -163,6 +163,8 @@ static func _bulb(l: Array, turn: float, big: float) -> Array:
 
 ## 오늘 이 마을에 비가 오는가. 마을마다 다른 날에 온다
 static func rainy(where: String) -> bool:
+	if where in Light.DRY:
+		return false
 	if pretend_rain >= 0:
 		return pretend_rain == 1
 	var every: int = Light.RAIN_EVERY[season()]
@@ -261,15 +263,15 @@ func _draw_front() -> void:
 		if kind == "snow":
 			var r := (13.0 + i % 3 * 7.0)        # 가까운 눈송이일수록 크고 빠르며, 가장자리가 부드럽다
 			_front.draw_texture_rect(Glow.soft(), Rect2(at - Vector2(r, r) * 1.5, Vector2(r, r) * 3.0), false, Color(color, minf(1.0, (1.0 - t) * 6.0)))
-			_front.draw_circle(at, r * 0.42, Color(color, 0.9 * minf(1.0, (1.0 - t) * 6.0)))
+			Glow.dot(_front, at, r * 0.42, Color(color, 0.9 * minf(1.0, (1.0 - t) * 6.0)))
 			continue
 		var flip := cos(_time * (2.0 + i % 3) + i)       # 팔랑팔랑 뒤집힌다
 		_front.draw_set_transform(at, _time * 0.8 + i, Vector2(1.0, 0.25 + 0.75 * absf(flip)))
 		color.a = 0.95 * minf(1.0, (1.0 - t) * 6.0)
 		if kind == "petal":
-			_front.draw_circle(Vector2.ZERO, 11.0, color)
-			_front.draw_circle(Vector2(9, 0), 7.0, color)
-			_front.draw_circle(Vector2(-3, -3), 4.5, Color(1, 1, 1, color.a * 0.45))
+			Glow.dot(_front, Vector2.ZERO, 11.0, color)
+			Glow.dot(_front, Vector2(9, 0), 7.0, color)
+			Glow.dot(_front, Vector2(-3, -3), 4.5, Color(1, 1, 1, color.a * 0.45))
 		else:
 			_front.draw_rect(Rect2(-10, -7, 20, 14), color)
 	_front.draw_set_transform(Vector2.ZERO)

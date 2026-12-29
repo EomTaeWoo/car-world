@@ -29,7 +29,7 @@ static func flowers(place: String, view: String) -> MultiMeshInstance2D:
 					plants.append([at, Data.MEADOW[place][rng.randi() % 5], rng.randf_range(0.42, 0.62), rng.randf()])
 	while plants.size() > Data.MEADOW_MOST:
 		plants.remove_at(rng.randi() % plants.size())
-	m._plant(plants, 4.0, Rect2(-64, -94, 128, 128), 7.0)
+	m._plant(plants, 4.0, Rect2(-64, -94, 128, 128), 7.0, Rect2(0.19, 0.28, 0.75, 0.58))      # 그림 칸의 빈 둘레는 그리지 않는다
 	return m
 
 
@@ -44,11 +44,11 @@ static func forest() -> MultiMeshInstance2D:
 	for i in range(-22, 23):
 		for j in range(-22, 23):
 			var at := Iso.to_screen(Vector2(i, j))
-			if mini(absi(i), absi(j)) > 2 and i + j <= -13 and i + j >= -16 and at.x > -340 and at.x < 2260 and rng.randf() < 0.75:
+			if mini(absi(i), absi(j)) > 2 and i + j <= -13 and i + j >= -14 and at.x > -340 and at.x < 2260 and rng.randf() < 0.75:
 				plants.append([at + Vector2(rng.randf_range(-24, 24), rng.randf_range(-8, 8)), 0, rng.randf_range(0.8, 1.05), rng.randf()])
 	var unit: float = shape.size[0] / shape.view / Iso.UNIT
 	var size := Vector2(shape.size[0], shape.size[1]) / unit
-	m._plant(plants.slice(0, Data.FOREST_MOST), 1.0, Rect2(Vector2(-size.x / 2.0, -size.y / 2.0 - shape.lift * 86.6), size), 5.0)
+	m._plant(plants.slice(0, Data.FOREST_MOST), 1.0, Rect2(Vector2(-size.x / 2.0, -size.y / 2.0 - shape.lift * 86.6), size), 5.0, Rect2(0.10, 0.14, 0.76, 0.67))
 	return m
 
 
@@ -67,16 +67,17 @@ static func is_grass(at: Vector2, view: String) -> bool:
 	return not (ring in [4.0, 5.0] or (at.y in [4.0, 5.0] and at.x < 0) or (at.x in [4.0, 5.0] and at.y < 0))
 
 
-func _plant(plants: Array, cells: float, cell: Rect2, sway: float) -> void:
+func _plant(plants: Array, cells: float, cell: Rect2, sway: float, part := Rect2(0, 0, 1, 1)) -> void:
 	plants.sort_custom(func(a: Array, b: Array) -> bool: return a[0].y < b[0].y)
 	var paint := ShaderMaterial.new()
 	paint.shader = SHADER
 	paint.set_shader_parameter("cells", cells)
 	material = paint
+	cell = Rect2(cell.position + part.position * cell.size, part.size * cell.size)
 	var quad := []
 	quad.resize(Mesh.ARRAY_MAX)
 	quad[Mesh.ARRAY_VERTEX] = PackedVector2Array([cell.position, cell.position + Vector2(cell.size.x, 0), cell.end, cell.position + Vector2(0, cell.size.y)])
-	quad[Mesh.ARRAY_TEX_UV] = PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)])
+	quad[Mesh.ARRAY_TEX_UV] = PackedVector2Array([part.position, Vector2(part.end.x, part.position.y), part.end, Vector2(part.position.x, part.end.y)])
 	quad[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 0, 2, 3])
 	var one := ArrayMesh.new()
 	one.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, quad, [], {}, Mesh.ARRAY_FLAG_USE_2D_VERTICES)

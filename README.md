@@ -14,7 +14,8 @@
 | ![정비소마을](docs/images/garage.webp) | ![타이어 끼우기](docs/images/tire.webp) |
 | ![달리기](docs/images/run.webp) | ![자동차 상점](docs/images/shop.webp) |
 | ![자동차극장](docs/images/cinema.webp) | ![숫자 세기](docs/images/count.webp) |
-| ![산책길](docs/images/street.webp) | ![업적 카드](docs/images/cards.webp) |
+| ![산책길](docs/images/street.webp) | ![밤 산책길](docs/images/night.webp) |
+| ![비 온 뒤 웅덩이](docs/images/rain.webp) | ![업적 카드](docs/images/cards.webp) |
 
 ## 아이가 혼자 해도 괜찮게
 

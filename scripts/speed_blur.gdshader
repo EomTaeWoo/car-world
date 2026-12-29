@@ -1,14 +1,12 @@
 shader_type canvas_item;
-// 달리기 배경의 모션 블러: 가로로만 흐리게. 옆으로 이어 붙이는 그림이라 끝을 넘으면 반대쪽에서 읽는다
-uniform float length_px = 0.0;
+// 달리기 배경의 모션 블러: 옆으로 흐려 둔 그림(track_blur)을 빠르기만큼 섞는다. 매번 여러 점을 읽어 흐리는 것보다 훨씬 가볍다
+uniform float amount = 0.0;
+uniform sampler2D streaks : filter_linear;
 
 void fragment() {
-	if (length_px > 0.5) {
-		vec4 sum = vec4(0.0);
-		for (int i = -3; i <= 3; i++) {
-			vec4 c = textureLod(TEXTURE, vec2(fract(UV.x + float(i) / 6.0 * length_px * TEXTURE_PIXEL_SIZE.x), UV.y), 0.0);
-			sum += vec4(c.rgb * c.a, c.a);
-		}
-		COLOR = vec4(sum.rgb / max(sum.a, 0.001), sum.a / 7.0);
+	if (amount > 0.01) {
+		vec4 blurred = texture(streaks, UV);
+		float a = mix(COLOR.a, blurred.a, amount);
+		COLOR = vec4(mix(COLOR.rgb * COLOR.a, blurred.rgb * blurred.a, amount) / max(a, 0.001), a);
 	}
 }

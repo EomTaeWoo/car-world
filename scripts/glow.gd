@@ -5,6 +5,7 @@ extends Node2D
 const Data := preload("res://data/light_data.gd")
 
 static var _soft: GradientTexture2D
+static var _disc: GradientTexture2D
 static var _add: CanvasItemMaterial
 
 var spots: Array = []                    # [자리, 반지름, 색(알파가 세기)]
@@ -33,6 +34,26 @@ static func soft() -> GradientTexture2D:
 		_soft.width = 128
 		_soft.height = 128
 	return _soft
+
+
+## 테두리가 매끈한 동그라미. draw_circle은 하나마다 따로 그려지지만, 같은 그림을 쓰면 여럿이 한 번에 그려진다
+static func disc() -> GradientTexture2D:
+	if _disc == null:
+		var g := Gradient.new()
+		g.offsets = PackedFloat32Array([0.0, 0.94, 1.0])
+		g.colors = PackedColorArray([Color.WHITE, Color.WHITE, Color(1, 1, 1, 0)])
+		_disc = GradientTexture2D.new()
+		_disc.gradient = g
+		_disc.fill = GradientTexture2D.FILL_RADIAL
+		_disc.fill_from = Vector2(0.5, 0.5)
+		_disc.fill_to = Vector2(1.0, 0.5)
+		_disc.width = 128
+		_disc.height = 128
+	return _disc
+
+
+static func dot(on: CanvasItem, at: Vector2, radius: float, color: Color) -> void:
+	on.draw_texture_rect(disc(), Rect2(at - Vector2(radius, radius), Vector2(radius, radius) * 2.0), false, color)
 
 
 static func adding() -> CanvasItemMaterial:

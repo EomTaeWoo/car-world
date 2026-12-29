@@ -51,9 +51,9 @@ func _draw() -> void:
 		var at := Vector2(fposmod(i * 283.0, 2300.0) - 300.0 + t * 420.0 + sin(_time * 1.3 + i) * 36.0, -60.0 + t * 1200.0)
 		var color := Color(Color(_drift[2][i % _drift[2].size()]), 0.9 * minf(1.0, (1.0 - t) * 6.0))
 		if _drift[0] == "snow":
-			draw_circle(at, 5.0 + i % 3 * 2.5, color)
+			Glow.dot(self, at, 5.0 + i % 3 * 2.5, color)
 		else:
 			draw_set_transform(at, _time * 0.8 + i, Vector2(1.0, 0.3 + 0.7 * absf(cos(_time * 2.0 + i))))
-			draw_circle(Vector2.ZERO, 9.0, color)
+			Glow.dot(self, Vector2.ZERO, 9.0, color)
 	draw_set_transform(Vector2.ZERO)
 	Scenery.birds(self, 3, _time, 330.0, 66.0)

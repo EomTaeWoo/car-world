@@ -30,6 +30,7 @@ const LAMPS := {"lane": [Vector2(-2, -5), Vector2(-5, -2)], "street": [Vector2(-
 
 ## 비: 계절마다 며칠에 한 번(0이면 안 온다). 잠깐 내리고 그치면 길에 웅덩이가 남는다
 const RAIN_EVERY := {"spring": 4, "summer": 3, "autumn": 5, "winter": 0}
+const DRY := ["garage", "cinema"]        # 맑은 날씨와 별을 이야기하는 마을에는 오지 않는다(data/street_data.gd의 TALKS)
 const RAIN_SECONDS := 16.0
 const RAIN_DROPS := 34
 ## 웅덩이: [타일 i, j, 가로 반지름(px)]. 자동차가 다니는 길 위에 있다
@@ -41,12 +42,12 @@ const PUDDLES := {
 ## 풀밭: 꽃과 풀 수백 포기를 한 번에 그린다(MultiMesh). each는 풀밭 타일 한 장에 심는 수
 const MEADOW_MOST := 280
 const MEADOW_EACH := 2
-const FOREST_MOST := 40                  # 산책길 맨 뒤의 나무숲
+const FOREST_MOST := 24                  # 산책길 맨 뒤의 나무숲
 const MEADOW := {
 	"garage": [0, 1, 2, 2, 2], "racing": [0, 2, 2, 3, 2], "tuning": [1, 3, 2, 3, 2], "cinema": [2, 3, 2, 0, 2], "study": [0, 1, 3, 2, 2],
 }
 
-const BLUR_MOST := 28.0                  # 달리기에서 배경이 가장 많이 흐려지는 길이(px)
+const BLUR_MOST := 0.9                   # 달리기에서 흐린 배경이 섞이는 정도(1이면 다 흐리다)
 const BLUR_FROM := 160.0                 # 이보다 느리면 또렷하다(px/초)
 const BLUR_FULL := 1100.0
 

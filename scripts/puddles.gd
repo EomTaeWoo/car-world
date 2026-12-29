@@ -4,7 +4,7 @@ extends Node2D
 
 const Glow := preload("res://scripts/glow.gd")
 const SHADER := preload("res://scripts/mirror.gdshader")
-const MOST := 3                          # 한꺼번에 비치는 자동차
+const MOST := 2                          # 한꺼번에 비치는 자동차
 const FLAT := 0.44                       # 웅덩이의 세로 비율
 const NEAR := 330.0                      # 이만큼 가까우면 비친다(px)
 
@@ -94,9 +94,9 @@ func _draw() -> void:
 		if r < 8.0:
 			continue
 		draw_set_transform(at, 0.0, Vector2(1.0, FLAT))
-		draw_circle(Vector2.ZERO, r * 1.05, Color(0.45, 0.36, 0.25, 0.22))      # 젖은 가장자리
-		draw_circle(Vector2.ZERO, r, Color(_sky.darkened(0.12), 0.72), true, -1.0, true)
-		draw_circle(Vector2(0, -r * 0.1), r * 0.82, Color(_sky.lightened(0.25), 0.4), true, -1.0, true)
+		Glow.dot(self, Vector2.ZERO, r * 1.05, Color(0.45, 0.36, 0.25, 0.22))      # 젖은 가장자리
+		Glow.dot(self, Vector2.ZERO, r, Color(_sky.darkened(0.12), 0.72))
+		Glow.dot(self, Vector2(0, -r * 0.1), r * 0.82, Color(_sky.lightened(0.25), 0.4))
 		if raining:                      # 빗방울이 그리는 동그라미
 			for k in 2:
 				var t := fposmod(_time * 0.9 + i * 0.37 + k * 0.5, 1.0)

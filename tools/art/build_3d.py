@@ -745,7 +745,7 @@ def face(g, happy=False, simple=False):
         g.blob((0, -1.37, .52 if not happy else .48), (.14, .03, .07), "FF7F8F", bump=0)
 
 
-PAINT_GREY = .8                 # 회색 차체가 가장 밝게 그려지는 값. car_paint.gdshader의 base와 같다
+PAINT_GREY = .72                # 회색 차체가 가장 밝게 그려지는 값. car_paint.gdshader의 base와 같다
 GLASS = ("93D2FA", .05, .08, 0, 1.0)
 
 
@@ -1804,6 +1804,17 @@ def level(im):
     return Image.fromarray((a + .5).clip(0, 255).astype("uint8"), im.mode)
 
 
+def streak(im, wide=56):
+    """옆으로만 흐린 그림(달리기의 모션 블러). 끝과 끝이 이어지고, 가로로는 뭉개졌으니 폭을 4분의 1로 줄인다"""
+    a = np.asarray(im).astype("float32")
+    c = np.concatenate([a[..., :3] * a[..., 3:] / 255, a[..., 3:]], 2)
+    n = wide // 2
+    c = np.cumsum(np.concatenate([np.zeros_like(c[:, :1]), c[:, -n:], c, c[:, :n]], 1, dtype="float64"), 1)
+    c = (c[:, 2 * n:] - c[:, :-2 * n])[:, :a.shape[1]] / (2 * n)
+    out = np.concatenate([c[..., :3] * 255 / np.maximum(c[..., 3:], 1), c[..., 3:]], 2)
+    return Image.fromarray((out + .5).clip(0, 255).astype("uint8"), "RGBA").resize((a.shape[1] // 4, a.shape[0]))
+
+
 def do_track():
     """경주 화면: 옆으로 끝없이 이어 붙이는 트랙(track)과 먼 언덕(track_hills). 하늘은 게임이 칠한다.
     화면 760px 높이가 y=0, 1단위가 100px이다"""
@@ -1841,7 +1852,9 @@ def do_track():
         tires(t, (4.4, row(615), 0), 3); tires(t, (5.2, row(618), 0), 2, "E5432F"); tires(t, (-11.8, row(615), 0), 2, "E5432F")
         for x in (2.3, 6.4, -.4):
             cone(t, (x, row(622), 0), 1.4)
-    save(level(render((2400, 1080), True)), "track", 88)
+    f = level(render((2400, 1080), True))
+    save(f, "track", 88)
+    save(streak(f), "track_blur", 88)
     reset()
     ortho(PERIOD, 14, (0, 0, 0))
     g = Group()

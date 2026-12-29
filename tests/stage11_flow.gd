@@ -127,6 +127,7 @@ func night_walk() -> void:
 ## 비가 내리다 그치면 웅덩이가 남는다
 func rain() -> void:
 	Scenery.pretend_rain = 1
+	check(not Scenery.rainy("garage") and not Scenery.rainy("cinema"), "맑은 날씨와 별을 이야기하는 마을에는 비가 오지 않는다")
 	main.village_id = "tuning"
 	main.go_street()
 	await until(func() -> bool: return main.place == "street" and not main.switching and main.screen.village == "tuning", 3.0)
@@ -159,11 +160,11 @@ func race() -> void:
 	await enter("run")
 	await until(func() -> bool: return main.screen.started, 6.0)
 	var m: Node2D = main.screen
-	var still: float = m._blur.get_shader_parameter("length_px")
+	var still: float = m._blur.get_shader_parameter("amount")
 	for i in 12:
 		tap(center(m.button))
 		await wait(0.1)
-	var fast: float = m._blur.get_shader_parameter("length_px")
-	check(still == 0.0 and fast > 8.0 and fast <= Light.BLUR_MOST, "서 있으면 또렷하고 빨리 달리면 배경이 옆으로 흐른다(%.0fpx)" % fast)
+	var fast: float = m._blur.get_shader_parameter("amount")
+	check(still == 0.0 and fast > 0.25 and fast <= Light.BLUR_MOST, "서 있으면 또렷하고 빨리 달리면 배경이 옆으로 흐른다(흐림 %.0f%%)" % (fast * 100.0))
 	check(m._tiles.all(func(t: Sprite2D) -> bool: return t.material == m._blur) and m.car.material == null and m.friends[0]._sprite.material == null, "자동차와 친구들은 흐려지지 않는다")
 	await shot("race")

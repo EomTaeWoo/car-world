@@ -4,6 +4,7 @@ extends Node2D
 
 signal tapped
 
+const Glow := preload("res://scripts/glow.gd")
 const Motion := preload("res://scripts/car_motion.gd")
 const Iso := preload("res://scripts/iso.gd")
 const FEET := -138.6                     # 그림 가운데에서 땅까지(렌더링 카메라 값)
@@ -180,7 +181,7 @@ func drive_to(x: float, seconds: float, y := INF) -> Tween:
 func _draw() -> void:
 	for ring in 4:
 		draw_set_transform(Vector2(0, -8), 0.0, Vector2(1.0, 0.5))
-		draw_circle(Vector2.ZERO, 165.0 * (1.0 - ring * 0.12) * (1.0 - _lift / 160.0), Color(0.25, 0.2, 0.1, 0.09))
+		Glow.dot(self, Vector2.ZERO, 165.0 * (1.0 - ring * 0.12) * (1.0 - _lift / 160.0), Color(0.25, 0.2, 0.1, 0.09))
 	draw_set_transform(Vector2.ZERO)
 	_motion.draw(self, position, heading.normalized(), scale.x)
 	if mood() == "sleepy":

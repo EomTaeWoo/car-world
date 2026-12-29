@@ -2,6 +2,7 @@ extends RefCounted
 ## 자동차의 무게감: 출발하면 앞이 들리고 멈추면 앞으로 숙였다가 출렁이며 돌아온다. 달리면 뒤로 먼지가 인다.
 ## 내 자동차와 친구 자동차가 함께 쓴다.
 
+const Glow := preload("res://scripts/glow.gd")
 const PUFFS := 9                         # 자동차 한 대의 먼지 상한
 const LIFE := 0.55
 
@@ -45,5 +46,5 @@ func draw(on: CanvasItem, at: Vector2, facing: Vector2, how_big: float) -> void:
 		var from := (Vector2(p.x, p.y) - at) / how_big - facing * 150.0
 		var at_now := from - Vector2(0, 12.0 + t * 34.0)
 		var fade := (1.0 - t) * (1.0 - t * 0.3)      # 아래는 흙빛, 위는 햇빛을 받아 밝은 두 겹 먼지
-		on.draw_circle(at_now + Vector2(3, 5), p.size * (0.8 + t), Color(0.93, 0.83, 0.66, 0.35 * fade))
-		on.draw_circle(at_now, p.size * (0.7 + t), Color(1.0, 0.97, 0.9, 0.6 * fade))
+		Glow.dot(on, at_now + Vector2(3, 5), p.size * (0.8 + t), Color(0.93, 0.83, 0.66, 0.35 * fade))
+		Glow.dot(on, at_now, p.size * (0.7 + t), Color(1.0, 0.97, 0.9, 0.6 * fade))

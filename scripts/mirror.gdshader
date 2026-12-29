@@ -22,7 +22,7 @@ void fragment() {
 	vec2 at = UV + vec2(sin(spot.y * 0.11 + TIME * 1.8) * 2.2, 0.0) * TEXTURE_PIXEL_SIZE;
 	vec4 c = texture(TEXTURE, at);
 	if (painted) {
-		c.rgb = mix(c.rgb, min(c.rgb / 0.8, 1.05) * paint.rgb, texture(mask, at).r);
+		c.rgb = mix(c.rgb, min(c.rgb / 0.72, 1.05) * paint.rgb, texture(mask, at).r);
 	}
 	COLOR = vec4(c.rgb * vec3(0.86, 0.94, 1.0), c.a * inside * strength);
 }
