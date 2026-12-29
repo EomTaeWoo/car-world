@@ -7,6 +7,7 @@ const Missions := preload("res://data/mission_data.gd")
 const Cars := preload("res://data/car_data.gd")
 const Snacks := preload("res://data/snack_data.gd")
 const Burst := preload("res://scripts/burst.gd")
+const Finale := preload("res://scripts/finale.gd")
 const Intro := preload("res://scripts/intro.gd")
 const MAP := preload("res://scenes/world_map.tscn")
 const VILLAGE := preload("res://scenes/village.tscn")
@@ -14,7 +15,7 @@ const COIN := preload("res://assets/sprites/coin.svg")
 const STAR := preload("res://assets/sprites/star.svg")
 const FADE := 0.25
 
-var place := ""                          # intro / map / village / mission(미션과 튜닝마을·자동차극장의 놀 곳)
+var place := ""                          # intro / map / village / mission(미션과 튜닝마을·자동차극장의 놀 곳) / finale
 var screen: Node2D                       # 지금 화면
 var village_id := ""                     # 지금 있는 마을
 var switching := false
@@ -26,7 +27,9 @@ var switching := false
 func _ready() -> void:
 	hud.back_pressed.connect(go_back)
 	get_viewport().size_changed.connect(_fit)
-	if GameState.intro_done:
+	if GameState.intro_done and GameState.finale_waiting():
+		_show("finale", _make_finale())     # 축하를 보기 전에 껐다
+	elif GameState.intro_done:
 		_show("map", _make_map())
 	else:
 		_show("intro", _make_intro())
@@ -51,12 +54,16 @@ func go_back() -> void:
 	match place:
 		"mission":
 			go_village(village_id)
-		"village":
+		"village", "finale":
 			go_map()
 
 
+## 월드맵으로. 마을 5개를 막 다 했으면 축하부터 한다.
 func go_map() -> void:
-	_switch("map", _make_map)
+	if GameState.finale_waiting():
+		_switch("finale", _make_finale)
+	else:
+		_switch("map", _make_map)
 
 
 func go_village(id: String) -> void:
@@ -77,6 +84,12 @@ func _make_map() -> Node2D:
 	var map := MAP.instantiate()
 	map.arrived.connect(go_village)
 	return map
+
+
+func _make_finale() -> Node2D:
+	var finale := Finale.new()
+	finale.finished.connect(go_map)
+	return finale
 
 
 func _make_village(id: String) -> Node2D:
@@ -127,7 +140,7 @@ func _show(where: String, next: Node2D) -> void:
 	screen = next
 	add_child(next)
 	_fit()
-	hud.set_back_visible(where in ["village", "mission"])
+	hud.set_back_visible(where in ["village", "mission", "finale"])
 
 
 func _fit() -> void:
@@ -156,7 +169,7 @@ func _reward(mission: Node2D, id: String) -> void:
 	await get_tree().create_timer(Missions.PARTY_TIME).timeout
 	if screen != mission:                # 그새 뒤로 갔다
 		return
-	if reward.opened != "":
+	if reward.opened != "" or GameState.finale_waiting():
 		go_map()
 	else:
 		go_village(village_id)

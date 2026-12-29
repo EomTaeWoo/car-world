@@ -870,6 +870,14 @@ def do_street(vid):
         g.blob((x, y, -2), (r, r * .6, r * .42), "9AD84F", bump=.2)
     if vid in VILLAGES:             # plain은 건물 없는 거리(시작 의식)
         VILLAGES[vid](Group((0, 2.3, 0), 0, 1.4, g))
+    if vid == "study":              # 학교: 둥근 시계와 깃발, 등교하는 자동차들
+        h = Group((-.49, 3.42, 0), 0, 1.4, g)
+        h.cyl((0, -.86, 1.12), .27, .1, "FFFFFF", rot=(80, 0, 0), r=.04); h.cyl((0, -.92, 1.13), .21, .06, "FFF6DC", rot=(80, 0, 0), r=.01)
+        h.box((0, -.97, 1.2), (.035, .03, .15), "4A4458", r=.01, rot=(-10, 0, 0)); h.box((.05, -.97, 1.14), (.12, .03, .035), "F04A3C", r=.01, rot=(-10, 0, 0))
+        for k in (-1, 1):
+            h.cyl((k * .5, -.68, 1.02), .13, .1, "FFFFFF", rot=(76, 0, k * 34), r=.03); h.cyl((k * .515, -.72, 1.03), .095, .08, "9FE0FF", rot=(76, 0, k * 34), r=.01, glow=.3)
+        for x, y, c, t in ((-3.9, 3.7, "FF8FC0", 28), (-5.3, 3.2, "FFC93D", 34), (4.0, 3.8, "4AA3F0", -26), (5.4, 3.3, "FF7A6B", -34)):
+            car(Group((x, y, 0), t, .5, g), mat(c, .3), happy=True)
     for x, y, k in ((-6.2, 2.5, 1.9), (6.4, 2.8, 2.0), (-8.5, 5, 2.2), (9, 5.5, 2.2), (-4.8, 6, 1.8), (5, 6.5, 1.8), (-11, 3, 2), (11.5, 3, 2)):
         tree(g, (x, y, 0), k, rng.choice(("4FAE3F", "5DBB45")), rng.choice((None, "F04A3C")))
     for i in range(26):
@@ -1048,6 +1056,37 @@ def do_room():
     cone(g, (-5.6, 1.4, 0), 1.6); cone(g, (5.6, 1.4, 0), 1.6)
     g.blob((0, -3.3, .0), (7.5, 1.5, .02), "F6E6CB", e=.6)
     save(render(CANVAS).convert("RGB"), "room", 88)
+
+
+def do_classroom():
+    """공부마을 미션 배경: 교실. 칠판 자리는 scripts/quiz.gd의 BOARD와 맞춘다"""
+    reset()
+    c = bpy.data.cameras.new("c")
+    c.lens = 42
+    o = bpy.data.objects.new("c", c)
+    o.location, o.rotation_euler = (0, -11.5, 1.95), (math.radians(85), 0, 0)
+    bpy.context.collection.objects.link(o)
+    bpy.context.scene.camera = o
+    g = Group()
+    g.box((0, 0, -.3), (60, 14, .6), "EBCB98", r=0)
+    for i in range(-12, 13):
+        g.box((i * 1.6, -2, .004), (.04, 14, .01), "D6B27C", r=0)
+    g.box((0, 3.2, 4), (60, .4, 9), "E4F6DA", r=0)
+    g.box((0, 2.95, .4), (60, .12, .8), "7CC94A", r=.03); g.box((0, 2.9, .84), (60, .16, .1), "FFFFFF", r=.03)
+    g.box((-1.48, 2.86, 1.82), (7.95, .16, 3.3), "C98A4B", r=.1); g.box((-1.48, 2.76, 1.82), (7.55, .06, 2.9), "2E7D55", r=.05, bump=.03)
+    g.box((-1.48, 2.6, .2), (7.6, .4, .1), "B57A45", r=.04)
+    for x, k in ((-4.6, "FFFFFF"), (-4.2, "FFD36B"), (-3.85, "FF9EC4")):
+        g.cyl((x, 2.5, .29), .045, .3, k, rot=(0, 90, 0), r=.02)
+    g.box((1.5, 2.5, .31), (.45, .2, .14), "4AA3F0", r=.04)
+    g.cyl((4.2, 2.95, 2.3), .98, .2, "FFFFFF", rot=(90, 0, 0), r=.06); g.cyl((4.2, 2.88, 2.3), .8, .2, "9FE0FF", rot=(90, 0, 0), r=.02, glow=.35, bump=0)
+    g.box((4.2, 2.75, 2.3), (1.64, .06, .09), "FFFFFF", r=.02); g.box((4.2, 2.74, 2.3), (.09, .06, 1.64), "FFFFFF", r=.02)
+    g.box((5.0, 2.2, .45), (2.6, .8, .9), "B57A45", r=.06)       # 낮은 책장
+    for i, k in enumerate(("F04A3C", "FFC93D", "4AA3F0", "7CC94A", "A974F5", "FF8FC0", "35C2A0")):
+        g.box((4.0 + i * .33, 1.78, .45), (.24, .1, .55 + .06 * (i % 3)), k, r=.03)
+    for x, z, k in ((-5.3, .3, "FF8A7A"), (-5.95, .3, "4AA3F0"), (-5.6, .88, "FFC93D")):
+        g.box((x, 1.2, z), (.58, .58, .58), k, r=.08, rot=(0, 0, 8 if z < .5 else -10)); g.star((x, .88, z), .15, "FFFFFF", .01)
+    g.blob((-1.5, -3.3, .0), (6.2, 1.5, .02), "FFE3A8", e=.6)
+    save(render(CANVAS).convert("RGB"), "classroom", 88)
 
 
 PERIOD = 24                    # 경주 트랙 그림 한 장의 폭(단위). 양옆에 같은 것을 되풀이해 이음매가 없다
@@ -1304,9 +1343,9 @@ def do_shop_car(name):
 
 
 if __name__ == "__main__":
-    for target in [a for a in sys.argv[1:] if a in ("map", "villages", "car_map", "car_big", "car_side", "cast", "props", "room", "track", "race_props", "snackbar", "audience", "snacks", "all") or a.startswith(("street:", "shop_car:"))]:
+    for target in [a for a in sys.argv[1:] if a in ("map", "villages", "car_map", "car_big", "car_side", "cast", "props", "room", "classroom", "track", "race_props", "snackbar", "audience", "snacks", "all") or a.startswith(("street:", "shop_car:"))]:
         if target == "all":
-            do_map(); do_villages(); do_car_map(); do_car_big(); do_car_side(); do_cast(); do_props(); do_room(); do_track(); do_race_props(); do_snackbar(); do_audience(); do_snacks()
+            do_map(); do_villages(); do_car_map(); do_car_big(); do_car_side(); do_cast(); do_props(); do_room(); do_classroom(); do_track(); do_race_props(); do_snackbar(); do_audience(); do_snacks()
             for v in (*IDS, "plain", "night"):
                 do_street(v)
             for name in SHOP:
@@ -1316,4 +1355,4 @@ if __name__ == "__main__":
         elif target.startswith("shop_car:"):
             do_shop_car(target[9:])
         else:
-            {"map": do_map, "villages": do_villages, "car_map": do_car_map, "car_big": do_car_big, "car_side": do_car_side, "cast": do_cast, "props": do_props, "room": do_room, "track": do_track, "race_props": do_race_props, "snackbar": do_snackbar, "audience": do_audience, "snacks": do_snacks}[target]()
+            {"map": do_map, "villages": do_villages, "car_map": do_car_map, "car_big": do_car_big, "car_side": do_car_side, "cast": do_cast, "props": do_props, "room": do_room, "classroom": do_classroom, "track": do_track, "race_props": do_race_props, "snackbar": do_snackbar, "audience": do_audience, "snacks": do_snacks}[target]()

@@ -2,7 +2,7 @@
 
 3세 이상 아이가 자동차를 타고 마을 5개를 돌아다니는 놀이 게임입니다. Godot 4.3 / GDScript, 1920x1080, 터치 우선.
 
-## 지금 되는 것 (단계 4까지)
+## 지금 되는 것 (단계 5까지)
 
 - 시작 의식: 내 자동차 색 고르기 → 친구 자동차와 인사 → 내 차고 받기
 - 정비소마을 미션 3종: 타이어 끼우기, 기름 넣기, 세차하기. 틀려도 벌칙 없이 다시 합니다
@@ -13,11 +13,13 @@
 - 꾸미기와 내 차고: 자동차마다 색 9가지, 스티커 7가지, 바퀴 7가지를 바꾸고, 골라 탄 자동차가 월드맵·마을·미션에 나옵니다
 - 자동차극장 간식 가게: 코인 1~5개로 간식 8종을 사 먹습니다. 한 번 먹으면 공부마을이 열리고, 먹은 간식은 도감에 모입니다
 - 짧은 영상: 자동차들이 춤추고 달리는 24초 애니메이션. 언제든 건너뛸 수 있습니다
+- 공부마을 미션 3종: 숫자 세기, 색깔과 모양, 표지판. 틀려도 벌칙 없이 다시 고르고, 표지판을 맞히면 뜻을 그림으로 보여 줍니다
+- 마을 5개를 모두 깨면 친구 자동차들이 폭죽과 함께 축하하고 모은 별 스티커를 세어 줍니다
 - 바다 위 섬 월드맵: 정비소마을 → 레이싱마을 → 튜닝마을 → 자동차극장 → 공부마을
 - 열린 마을을 누르면 자동차가 길을 따라 달려가 마을로 들어갑니다. 잠긴 마을은 흔들리며 그림 말풍선으로 안내합니다
 - 코인·별 스티커·트로피·열린 마을·깬 미션·자동차와 꾸미기·간식 도감을 브라우저(localStorage)에 저장합니다
 
-공부마을에는 아직 놀거리가 없습니다([개발 계획](docs/02-development-plan.md)). 보상과 미션 수치는 `data/mission_data.gd`, 자동차와 꾸미기 값은 `data/car_data.gd`, 간식 값은 `data/snack_data.gd`에 있습니다.
+소리와 그림 마감, 배포는 다음 단계입니다([개발 계획](docs/02-development-plan.md)). 보상과 미션 수치는 `data/mission_data.gd`, 자동차와 꾸미기 값은 `data/car_data.gd`, 간식 값은 `data/snack_data.gd`에 있습니다.
 
 ## 조작
 
@@ -36,6 +38,8 @@
 | 자동차·꾸미기·간식 사기 | 카드를 눌러 보고, 값이 적힌 버튼 누르기 | 화살표와 Enter |
 | 자동차 골라 타기 | 내 차고에서 자동차 누르기 | 화살표와 Enter |
 | 영상 건너뛰기 | 노란 버튼 누르기 | Enter |
+| 숫자 세기 | 그림을 하나씩 눌러 세고, 숫자 누르기 | 화살표와 Enter |
+| 색깔과 모양, 표지판 | 똑같은 그림 누르기 | 화살표와 Enter |
 | 빵빵 | 자동차 누르기 | |
 
 ## 실행·테스트·빌드
@@ -48,6 +52,7 @@ godot --headless --fixed-fps 60 --path . res://tests/stage1_flow.tscn         # 
 godot --headless --fixed-fps 60 --path . res://tests/stage2_flow.tscn         # 달리기 → 신호등 출발 → 트로피 → 튜닝마을 해금
 godot --headless --fixed-fps 60 --path . res://tests/stage3_flow.tscn         # 자동차 사기 → 꾸미기 → 골라 타기 → 자동차극장 해금
 godot --headless --fixed-fps 60 --path . res://tests/stage4_flow.tscn         # 영상 → 간식 사 먹기 → 도감 → 공부마을 해금
+godot --headless --fixed-fps 60 --path . res://tests/stage5_flow.tscn         # 숫자 세기 → 색깔과 모양 → 표지판 → 마을 5개 축하
 OUT_DIR=/tmp xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 1920x1080 res://tests/stage0_screenshots.tscn
 mkdir -p build/web && godot --headless --path . --export-release "Web" build/web/index.html
 ```

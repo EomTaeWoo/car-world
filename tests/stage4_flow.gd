@@ -108,7 +108,7 @@ func opened() -> void:
 	check(main.screen.bubble.visible and GameState.to_celebrate == "", "축하 연출은 한 번만 한다")
 	await shot("opened")
 	await visit("study")
-	check(main.screen.cards.is_empty() and main.screen.bubble.visible, "공부마을은 곧 열린다고 안내한다")
+	check(main.screen.cards.size() == 3 and main.screen.bubble.visible, "공부마을로 들어간다")
 	back()
 	await wait(0.9)
 
