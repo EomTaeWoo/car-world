@@ -33,6 +33,7 @@ func _ready() -> void:
 	add_child(street)
 	home.texture = HOME
 	home.position = Vector2(1180, -500)
+	home.hide()                          # 세로 화면에서는 위에서 기다리는 모습이 보인다
 	add_child(home)
 	car.position = Vector2(-700, GROUND)
 	add_child(car)
@@ -104,6 +105,7 @@ func _meet_friends() -> void:
 
 func _get_garage() -> void:
 	step = "garage"
+	home.show()
 	bubble.dismiss()
 	for friend in friends:
 		friend.cheer()

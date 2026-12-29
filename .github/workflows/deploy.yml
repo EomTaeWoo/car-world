@@ -1,0 +1,84 @@
+# 웹 빌드와 GitHub Pages 배포. PR에서는 빌드만 해 보고, main에 머지되면 배포까지 한다.
+# 처음 한 번은 저장소 Settings → Pages → Source를 "GitHub Actions"로 바꿔야 한다.
+name: 웹 빌드와 배포
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GODOT: 4.3-stable
+  GODOT_SHA512: fd52bb4ba8acc30ca5accd1c566d470ad7282f891ccc0995dfafabcf92bcf76280ce182bf9d80ebd885f3ed2165d01e1fc3f2928436b15498dfbd98656c2a45a
+  TEMPLATES_SHA512: 476366caf0fd45a8f24136cf9cf1dc0bc2b96f7c82d53e5f82200b55aefd07b286d283fd6f1ce29e0de70648c5a51d3b12f96c6d4fafd4e8c4878ecda6406d6a
+
+jobs:
+  build:
+    name: 웹 빌드
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: 받아 둔 Godot 찾기
+        id: godot
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-web-${{ env.GODOT }}
+
+      - name: Godot과 웹 템플릿 받기
+        if: steps.godot.outputs.cache-hit != 'true'
+        run: |
+          url=https://github.com/godotengine/godot/releases/download/$GODOT
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o godot.zip "$url/Godot_v${GODOT}_linux.x86_64.zip"
+          curl -fsSL --retry 3 -o templates.tpz "$url/Godot_v${GODOT}_export_templates.tpz"
+          echo "$GODOT_SHA512  godot.zip" | sha512sum -c
+          echo "$TEMPLATES_SHA512  templates.tpz" | sha512sum -c
+          unzip -q godot.zip
+          mkdir -p ~/godot ~/.local/share/godot/export_templates/${GODOT/-/.}
+          mv "Godot_v${GODOT}_linux.x86_64" ~/godot/godot
+          unzip -qj templates.tpz templates/web_nothreads_release.zip templates/version.txt \
+            -d ~/.local/share/godot/export_templates/${GODOT/-/.}
+
+      - name: 웹으로 내보내기
+        run: |
+          mkdir -p build/web
+          ~/godot/godot --headless --path . --import
+          ~/godot/godot --headless --path . --export-release "Web" build/web/index.html 2>&1 | tee export.log
+          ! grep -E '^(SCRIPT )?ERROR' export.log
+          python3 tools/web_postprocess.py build/web
+          test -s build/web/index.pck && test -s build/web/index.wasm.gz
+
+      - name: 파일 크기
+        run: ls -l build/web | awk 'NR>1{printf "- `%s` %.1fMB\n", $NF, $5/1e6}' >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: build/web
+
+  deploy:
+    name: GitHub Pages 배포
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@v5
