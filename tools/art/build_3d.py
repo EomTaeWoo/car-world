@@ -18,7 +18,7 @@ LAYOUT = json.loads((ROOT / "data/map_layout.json").read_text())
 PREVIEW = "--preview" in sys.argv
 OUT = pathlib.Path(sys.argv[sys.argv.index("--out") + 1]) if "--out" in sys.argv else ROOT / "assets/sprites"
 SHAPES = json.loads((ROOT / "data/car_shapes.json").read_text())      # 자동차 종류별 카메라와 바퀴·스티커 자리(게임과 함께 쓴다)
-SAMPLES = 10 if PREVIEW else 40
+SAMPLES = 10 if PREVIEW else 20
 SIN = math.sin(math.radians(LAYOUT["elevation"]))
 ISO = LAYOUT["elevation"]      # 모든 화면이 함께 쓰는 아이소메트릭 카메라: 30도 내려다보면 네모 바닥이 가로:세로 2:1 마름모가 된다
 FRONT = 45                     # 자동차와 건물은 마름모의 변을 따라 오른쪽 아래(45) 또는 왼쪽 아래(-45)를 본다
@@ -38,8 +38,9 @@ def rgb(h):
 _mats = {}
 
 
-def mat(color, rough=.55, glow=0.0, bump=.12):
-    key = (color, rough, glow, bump)
+def mat(color, rough=.55, glow=0.0, bump=.12, coat=None, metal=0.0, tex=None):
+    """coat는 투명한 겉칠(자동차 페인트의 광택), metal은 크롬, tex는 무늬(TEXTURES의 이름)"""
+    key = (color, rough, glow, bump, coat, metal, tex)
     if key in _mats:
         return _mats[key]
     m = bpy.data.materials.new(color)
@@ -48,13 +49,19 @@ def mat(color, rough=.55, glow=0.0, bump=.12):
     p = nt.nodes["Principled BSDF"]
     p.inputs["Base Color"].default_value = (*rgb(color), 1)
     p.inputs["Roughness"].default_value = rough
-    p.inputs["Coat Weight"].default_value = .15 if rough < 1 else 0
+    p.inputs["Metallic"].default_value = metal
+    p.inputs["Coat Weight"].default_value = coat if coat is not None else .15 if rough < 1 else 0
+    if coat:
+        p.inputs["Coat Roughness"].default_value = .04
+        p.inputs["Coat IOR"].default_value = 2.1
     if rough >= 1:             # 반사가 전혀 없는 바닥(이어 붙이는 그림의 이음매 방지)
         p.inputs["Specular IOR Level"].default_value = 0
     if glow:
         p.inputs["Emission Color"].default_value = (*rgb(color), 1)
         p.inputs["Emission Strength"].default_value = glow
-    if bump:                   # 손으로 빚은 듯한 잔물결
+    if tex:
+        pattern(nt, p, color, *TEXTURES[tex])
+    elif bump:                 # 손으로 빚은 듯한 잔물결
         n = nt.nodes.new("ShaderNodeTexNoise")
         n.inputs["Scale"].default_value = 5
         b = nt.nodes.new("ShaderNodeBump")
@@ -64,6 +71,92 @@ def mat(color, rough=.55, glow=0.0, bump=.12):
         nt.links.new(b.outputs["Normal"], p.inputs["Normal"])
     _mats[key] = m
     return m
+
+
+TEXTURES = {                   # 이름: (종류, 크기, 어두운 쪽, 밝은 쪽, 울퉁불퉁한 정도). 밝기는 제 색에 곱한다
+    "brick": ("brick", (.34, .15), 1.0, 1.28, .5),
+    "shingle": ("brick", (.3, .2), 1.0, .72, .8),
+    "shingle_top": ("roof", (.3, 2.0), 1.0, .72, .8),
+    "plank": ("brick", (1.3, .19), 1.0, .74, .6),
+    "plaster": ("noise", 9, .9, 1.06, .25),
+    "grass": ("noise", 7, .8, 1.14, .5),
+    "road": ("stone", 3.2, .88, 1.05, .35),
+    "tile": ("noise", 5, .93, 1.05, .08),
+    "lawn_loop": ("loop", 5, .82, 1.13, .0),
+    "asphalt_loop": ("loop", 14, .86, 1.12, .0),
+}
+
+
+def pattern(nt, p, color, kind, size, dark, light, bump):
+    """무늬 하나를 재질에 잇는다. 물건의 좌표를 써서, 벽은 옆으로 이어지고 바닥은 타일을 넘어 이어진다"""
+    new, link = nt.nodes.new, nt.links.new
+    at = new("ShaderNodeTexCoord").outputs["Object"]
+    ramp = new("ShaderNodeValToRGB")
+    for e, k in zip(ramp.color_ramp.elements, (dark, light)):
+        e.color = (*[min(1, c * k) for c in rgb(color)], 1)
+    if kind in ("brick", "loop", "roof"):
+        sep, com = new("ShaderNodeSeparateXYZ"), new("ShaderNodeCombineXYZ")
+        link(at, sep.inputs[0])
+        num = lambda op, a, b=None: _math(nt, op, a, b)
+        if kind == "brick":    # 네 벽 모두 가로로 이어지게 x+y를 가로로 쓰고, 윗면만 x와 y를 그대로 쓴다
+            up = new("ShaderNodeSeparateXYZ")
+            link(new("ShaderNodeTexCoord").outputs["Normal"], up.inputs[0])
+            top = num("GREATER_THAN", up.outputs[2], .7)
+            wall = num("SUBTRACT", 1, top)
+            link(num("ADD", sep.outputs[0], num("MULTIPLY", sep.outputs[1], wall)), com.inputs[0])
+            link(num("ADD", num("MULTIPLY", sep.outputs[2], wall), num("MULTIPLY", sep.outputs[1], top)), com.inputs[1])
+        elif kind == "roof":   # 지붕면: 앞뒤로 기왓장이 이어진다
+            link(sep.outputs[1], com.inputs[0]); link(sep.outputs[0], com.inputs[1])
+        else:                  # 옆으로 이어 붙이는 그림: x를 원에 감아 양 끝의 무늬를 맞춘다
+            turn = num("MULTIPLY", sep.outputs[0], math.tau / PERIOD)
+            link(num("MULTIPLY", num("SINE", turn), PERIOD / math.tau), com.inputs[0]); link(num("MULTIPLY", num("COSINE", turn), PERIOD / math.tau), com.inputs[1]); link(sep.outputs[1], com.inputs[2])
+        at = com.outputs[0]
+    if kind in ("brick", "roof"):
+        n = new("ShaderNodeTexBrick")
+        for name, v in (("Scale", 1), ("Mortar Size", .012), ("Mortar Smooth", .3), ("Brick Width", size[0]), ("Row Height", size[1])):
+            n.inputs[name].default_value = v
+        out = n.outputs["Fac"]
+    elif kind == "stone":      # 자갈을 깔아 다진 길
+        n = new("ShaderNodeTexVoronoi")
+        n.feature = "DISTANCE_TO_EDGE"
+        n.inputs["Scale"].default_value = size
+        ramp.color_ramp.elements[1].position = .12
+        out = n.outputs["Distance"]
+    else:
+        n = new("ShaderNodeTexNoise")
+        n.inputs["Scale"].default_value = size
+        n.inputs["Detail"].default_value = 6
+        ramp.color_ramp.elements[0].position, ramp.color_ramp.elements[1].position = .32, .68
+        out = n.outputs[0]
+    link(at, n.inputs["Vector"])
+    link(out, ramp.inputs["Fac"])
+    link(ramp.outputs[0], p.inputs["Base Color"])
+    if bump:
+        b = new("ShaderNodeBump")
+        b.invert = kind in ("brick", "roof")
+        b.inputs["Strength"].default_value, b.inputs["Distance"].default_value = bump, .04
+        link(out, b.inputs["Height"])
+        link(b.outputs["Normal"], p.inputs["Normal"])
+
+
+def _math(nt, op, a, b=None):
+    n = nt.nodes.new("ShaderNodeMath")
+    n.operation = op
+    for k, v in enumerate((a, b)):
+        if isinstance(v, (int, float)):
+            n.inputs[k].default_value = v
+        elif v is not None:
+            nt.links.new(v, n.inputs[k])
+    return n.outputs[0]
+
+
+def gloss(color):
+    """자동차 페인트: 매끈한 겉칠에 하늘이 비친다"""
+    return mat(color, .28, 0, .02, coat=1.0)
+
+
+def chrome():
+    return mat("E3E8EF", .12, 0, 0, metal=1.0)
 
 
 def mesh(verts, faces):
@@ -118,6 +211,10 @@ class Group:
         o = bpy.data.objects.new("blob", me)
         bpy.context.collection.objects.link(o)
         return self.add(o, at, color, rot, **kw)
+
+    def shift(self, x, y, z=0.0):
+        """같은 묶음 안에서 자리만 옮긴 새 묶음"""
+        return Group((x, y, z), 0, 1, self)
 
     def _bevel(self, o, r):
         b = o.modifiers.new("b", "BEVEL")
@@ -199,11 +296,32 @@ def reset():
     w.use_nodes = True
     w.node_tree.nodes["Background"].inputs[0].default_value = (.62, .8, 1, 1)
     w.node_tree.nodes["Background"].inputs[1].default_value = .62
+    studio(w.node_tree)
     sun = bpy.data.lights.new("sun", "SUN")
     sun.energy, sun.angle, sun.color = 3.1, math.radians(9), (1, .93, .8)
     o = bpy.data.objects.new("sun", sun)
     o.rotation_euler = (math.radians(38), math.radians(-28), 0)
     bpy.context.collection.objects.link(o)
+
+
+def studio(nt):
+    """광택에만 비치는 하늘: 땅은 풀빛, 지평선은 환하고, 위에는 커다란 흰 구름이 있다. 전체 밝기는 바꾸지 않는다"""
+    new, link = nt.nodes.new, nt.links.new
+    sep = new("ShaderNodeSeparateXYZ")
+    link(new("ShaderNodeTexCoord").outputs["Generated"], sep.inputs[0])
+    ramp = new("ShaderNodeValToRGB")
+    link(_math(nt, "ADD", _math(nt, "MULTIPLY", sep.outputs[2], .5), .5), ramp.inputs["Fac"])
+    e = ramp.color_ramp.elements
+    e[0].color, e[1].color = (.2, .34, .16, 1), (.3, .58, 1, 1)
+    for at, c in ((.47, (.35, .45, .3, 1)), (.51, (1, 1, 1, 1)), (.58, (.8, .92, 1, 1)), (.74, (.42, .68, 1, 1)), (.77, (1, 1, 1, 1)), (.86, (1, 1, 1, 1)), (.89, (.36, .62, 1, 1))):
+        e.new(at).color = c
+    sky = new("ShaderNodeBackground")
+    link(ramp.outputs[0], sky.inputs[0])
+    sky.inputs[1].default_value = 1.15
+    mix = new("ShaderNodeMixShader")
+    link(new("ShaderNodeLightPath").outputs["Is Glossy Ray"], mix.inputs[0])
+    link(nt.nodes["Background"].outputs[0], mix.inputs[1]); link(sky.outputs[0], mix.inputs[2])
+    link(mix.outputs[0], nt.nodes["World Output"].inputs[0])
 
 
 def ortho(width, elevation, center=(0, 0, 0)):
@@ -221,7 +339,7 @@ def render(size, transparent=False, factor=1.0):
     s = bpy.context.scene
     s.render.resolution_x, s.render.resolution_y = size
     if size[0] >= 2000 and not PREVIEW:      # 넓은 배경은 잡음 제거만으로 충분하다
-        s.cycles.samples = min(s.cycles.samples, 20)
+        s.cycles.samples = min(s.cycles.samples, 12)
     s.render.resolution_percentage = int(100 * factor * (.5 if PREVIEW else 1))
     s.render.film_transparent = transparent
     f = tempfile.mktemp(suffix=".png")
@@ -359,9 +477,14 @@ def mini_car(g, at, color, turn=0, s=.4):
 
 def v_garage(g):
     b = Group((.15, .35, 0), 0, 1, g)
-    b.box((0, .05, .62), (2.1, 1.55, 1.24), "F58A2E", r=.07)          # 네모난 몸통에 계단 지붕
-    b.box((0, .05, 1.3), (2.34, 1.78, .16), "D9502B", r=.05); b.box((0, .1, 1.5), (1.8, 1.3, .28), "E8602F", r=.06); b.box((0, .14, 1.74), (1.2, .85, .22), "D9502B", r=.06)
+    b.box((0, .05, .62), (2.1, 1.55, 1.24), "F58A2E", r=.05, tex="brick")          # 네모난 몸통에 계단 지붕
+    b.box((0, .05, 1.3), (2.34, 1.78, .16), "D9502B", r=.05, tex="shingle"); b.box((0, .1, 1.5), (1.8, 1.3, .28), "E8602F", r=.06, tex="shingle"); b.box((0, .14, 1.74), (1.2, .85, .22), "D9502B", r=.06, tex="shingle")
     b.box((.62, .3, 1.98), (.24, .24, .5), "FFE3BF", r=.04); b.box((.62, .3, 2.24), (.32, .32, .08), "D9502B", r=.03)
+    for k in (-1, 1):              # 벽등, 옆 창문, 물받이
+        b.box((k * .92, -.76, 1.0), (.1, .1, .12), "4A4458", r=.02); b.blob((k * .92, -.84, .93), (.07, .07, .09), "FFE9A0", glow=1.4, bump=0)
+        b.box((k * 1.07, .1, .75), (.06, .6, .5), "FFE3BF", r=.03); b.box((k * 1.09, .1, .75), (.05, .46, .36), mat(*GLASS), r=.02)
+        b.cyl((k * 1.0, -.76, .6), .035, 1.2, "FFE3BF", r=.01)
+    b.ring((-.55, -.9, 1.5), .12, .05, "35333F", rot=(90, 0, 0)); b.box((.35, -.6, 1.7), (.3, .3, .2), "C9CCD6", r=.03); b.cyl((.35, -.6, 1.82), .1, .05, "8F87A6", r=.01)
     b.box((0, -.74, .5), (1.56, .14, 1.0), "FFE3BF", r=.05)
     b.box((0, -.79, .45), (1.3, .12, .9), "4A3A3A", r=.04)
     for i in range(3):
@@ -390,7 +513,11 @@ def flag(g, at, w, h, nx=6, ny=4):
 def v_racing(g):
     t = Group((0, -.15, 0), 0, 1, g)
     ell = lambda a, b, n=48: [(a * math.cos(i * math.tau / n), b * math.sin(i * math.tau / n)) for i in range(n)]
-    t.flat(ell(1.75, 1.0), (0, 0, .03), .03, "54525E")
+    t.flat(ell(1.75, 1.0), (0, 0, .03), .03, "54525E", tex="asphalt_loop")
+    for x, y in ((-2.0, 1.25), (2.1, -1.3)):      # 조명탑
+        g.cyl((x, y, .9), .035, 1.8, chrome()); g.box((x, y - .04, 1.85), (.42, .1, .24), "4A4458", r=.03)
+        for i in range(6):
+            g.blob((x - .13 + i % 3 * .13, y - .1, 1.8 + i // 3 * .11), (.045, .03, .045), "FFF6D8", glow=1.2, bump=0)
     t.flat(ell(.72, .32), (0, 0, .06), .04, "7CC94A")
     for a, b, n in ((1.75, 1.0, 44), (.72, .32, 20)):
         for i in range(n):
@@ -405,10 +532,10 @@ def v_racing(g):
     g.cyl((-1.55, .95, .95), .05, 1.9, "F4F1EC"); g.blob((-1.55, .95, 1.95), (.1,) * 3, "F04A3C")
     flag(g, (-1.5, .95, 1.1), 1.15, .75)
     h = Group((.95, 1.05, 0), 0, 1, g)
-    h.box((0, 0, .35), (.85, .6, .7), "FFF1DC", r=.06)
+    h.box((0, 0, .35), (.85, .6, .7), "FFF1DC", r=.04, tex="plank")
     h.box((0, -.3, .3), (.5, .06, .4), "5A3B34", r=.03)
     for k in (-1, 1):
-        h.box((k * .25, 0, .86), (.66, .8, .1), "E5432F", r=.04, rot=(0, k * 34, 0))
+        h.box((k * .25, 0, .86), (.66, .8, .1), "E5432F", r=.03, tex="shingle_top", rot=(0, k * 34, 0))
     awning(h, (0, -.32, .62), .8, "FFFFFF", "F04A3C")
     pts = []
     for i in range(15):
@@ -431,10 +558,15 @@ def bolt(g, at, s, color):
 
 def v_tuning(g):
     b = Group((.15, .5, 0), 0, 1, g)
-    b.box((0, 0, .5), (1.6, 1.5, 1.0), "D9C2F7", r=.08)              # 네모 상자를 쌓은 지붕
+    b.box((0, 0, .5), (1.6, 1.5, 1.0), "D9C2F7", r=.05, tex="brick")              # 네모 상자를 쌓은 지붕
     for i, (w, c) in enumerate(((1.84, "9B4DE0"), (1.44, "B77BF0"), (1.04, "9B4DE0"), (.6, "B77BF0"))):
-        b.box((0, 0, 1.1 + i * .25), (w, w * .95, .27), c, r=.08, rough=.35)
+        b.box((0, 0, 1.1 + i * .25), (w, w * .95, .27), c, r=.08, tex="shingle")
     b.star((0, -.1, 2.24), .26, "FFC93D", .05)
+    for i in range(9):             # 처마의 색 전구
+        b.blob((-.8 + i * .2, -.9, 1.0), (.045,) * 3, ("FF6FB0", "FFD93D", "5BC8F0")[i % 3], glow=1.3, bump=0)
+    for k in (-1, 1):
+        b.box((k * .56, -.77, .55), (.34, .06, .36), "FFFFFF", r=.04); b.box((k * .56, -.8, .55), (.26, .05, .28), "FFE9A0", r=.03, glow=.7, bump=0)
+        b.tube([(k * .75, .3, 2.0), (k * .75, .3, 1.5)], .05, chrome()); b.cyl((k * .75, .3, 2.02), .09, .05, chrome(), r=.01)
     b.box((0, -.78, .38), (.56, .16, .76), "F4E9FF", r=.07); b.box((0, -.84, .34), (.4, .12, .64), "5B3A78", r=.05)
     awning(b, (0, -.86, .86), .95, "FFFFFF", "9B4DE0")
     for k, c in ((-1, "FFC93D"), (1, "4AA3F0")):
@@ -466,7 +598,9 @@ def bulbs(g, a, b, n=9):
 
 
 def v_cinema(g):
-    g.box((-.1, -.55, .02), (3.3, 1.7, .05), "5A5866", r=.02)
+    g.box((-.1, -.55, .02), (3.3, 1.7, .05), "5A5866", r=.02, tex="asphalt_loop")
+    for i in range(14):            # 화면 둘레의 작은 전구
+        g.blob((-1.04 + i * .16, .53, .2), (.035,) * 3, "FFE27A", glow=2.0, bump=0)
     for x in (-1.55, -.9, -.25, .4, 1.05):
         g.box((x, -.35, .05), (.03, .75, .01), "F4F1EC", r=0)
     s = Group((0, .75, 0), 0, 1, g)
@@ -498,7 +632,7 @@ def v_cinema(g):
     for i, c in enumerate(("FF8FC0", "A974F5", "FFC93D", "4AA3F0")):
         mini_car(g, (-1.22 + i * .65, -.45, .04), c, 180, .27)
     k = Group((1.35, -1.25, 0), 0, 1, g)
-    k.box((0, 0, .22), (.6, .4, .44), "C98B4E", r=.04)
+    k.box((0, 0, .22), (.6, .4, .44), "C98B4E", r=.03, tex="plank")
     for x in (-.26, .26):
         k.cyl((x, -.15, .5), .025, .7, "F4F1EC")
     awning(k, (0, .02, .86), .78, "FFFFFF", "F04A3C")
@@ -507,15 +641,20 @@ def v_cinema(g):
 
 def v_study(g):
     h = Group((-.35, .8, 0), 0, 1, g)
-    h.box((0, 0, .45), (1.36, 1.3, .9), "FFF1D6", r=.07)
+    h.box((0, 0, .45), (1.36, 1.3, .9), "FFF1D6", r=.05, tex="plank")
     for i, (w, c) in enumerate(((1.66, "3FA84A"), (1.26, "57BE57"), (.84, "3FA84A"))):
-        h.box((0, 0, 1.0 + i * .25), (w, w * .95, .27), c, r=.08, rough=.45)
+        h.box((0, 0, 1.0 + i * .25), (w, w * .95, .27), c, r=.08, tex="shingle")
     for k in (-1, 1):
         h.box((k * .16, 0, 1.84), (.3, .16, .1), "7EDC5A", r=.04, rot=(0, -k * 25, 0))
     h.box((0, 0, 1.7), (.07, .07, .2), "5CBF45", r=.02)
     h.box((0, -.68, .34), (.46, .14, .68), "7CC94A", r=.12); h.box((0, -.73, .3), (.32, .12, .54), "8A4F2C", r=.08)
     h.blob((.1, -.8, .3), (.025,) * 3, "FFD93D")
+    h.box((.45, .3, 1.75), (.22, .22, .5), "F2B48C", r=.03, tex="brick"); h.box((.45, .3, 2.0), (.3, .3, .07), "FFFFFF", r=.02)
     for k in (-1, 1):
+        h.box((k * .46, -.67, .5), (.36, .05, .38), "FFFFFF", r=.03); h.box((k * .46, -.73, .28), (.38, .12, .1), "C98B4E", r=.02)
+        for i in range(3):
+            flower(h, (k * .46 - .12 + i * .12, -.75, .28), ("FF8FC0", "FFD93D", "FFFFFF")[i], .9)
+        h.box((k * .46, -.71, .5), (.03, .03, .28), "FFFFFF", r=.005); h.box((k * .46, -.71, .5), (.26, .03, .03), "FFFFFF", r=.005)
         h.box((k * .46, -.65, .5), (.26, .08, .28), "FFD36B", r=.05, glow=.3)
     bk = Group((0, -.74, 1.2), 0, 1, h)
     for k in (-1, 1):
@@ -559,12 +698,18 @@ def wheels(g, spin=None, simple=False, x=.84, ys=(-.78, .78), missing=0):
                 continue
             w = Group((k * x, y, .33), 0, 1, g)
             w.o.rotation_euler = (spin, 0, 0)
-            w.cyl((0, 0, 0), .33, .26, "35333F", rot=(0, 90, 0), r=.09)
+            w.cyl((0, 0, 0), .33, .26, "35333F", rot=(0, 90, 0), r=.07)
             w.cyl((k * .1, 0, 0), .19, .12, "FFFFFF", rot=(0, 90, 0), r=.03)
             if not simple:
                 for a in (0, 60, 120):
                     w.box((k * .165, 0, 0), (.02, .06, .32), "B9B2CC", r=.01, rot=(a, 0, 0))
-                w.cyl((k * .165, 0, 0), .06, .05, "8F87A6", rot=(0, 90, 0), r=.02)
+                w.ring((k * .14, 0, 0), .2, .022, chrome(), rot=(0, 90, 0))
+                for a in range(6):       # 너트
+                    w.blob((k * .165, .1 * math.cos(a * math.pi / 3 + .5), .1 * math.sin(a * math.pi / 3 + .5)), (.016, .018, .018), "7D7594", bump=0)
+                w.cyl((k * .165, 0, 0), .06, .05, chrome(), rot=(0, 90, 0), r=.02)
+                for a in range(20):      # 타이어 홈
+                    t = a * math.tau / 20
+                    w.box((0, .318 * math.cos(t), .318 * math.sin(t)), (.235, .03, .03), "232129", r=.008, rot=(math.degrees(t) - 90, 0, 0), bump=0)
 
 
 def face(g, happy=False, simple=False):
@@ -600,7 +745,33 @@ def face(g, happy=False, simple=False):
         g.blob((0, -1.37, .52 if not happy else .48), (.14, .03, .07), "FF7F8F", bump=0)
 
 
-GLASS = ("BFE9FF", .15, .15, 0)
+PAINT_GREY = .8                 # 회색 차체가 가장 밝게 그려지는 값. car_paint.gdshader의 base와 같다
+GLASS = ("93D2FA", .05, .08, 0, 1.0)
+
+
+def bumper(g, y, z=.33, w=.78, back=False):
+    """둥글게 휜 크롬 범퍼. 앞은 y가 음수"""
+    k = 1 if back else -1
+    g.tube([(w * i / 6, y - k * .16 * (i / 6) ** 2, z) for i in range(-6, 7)], .055, chrome())
+    if back:                       # 번호판과 배기관
+        g.box((0, y + .05, z + .17), (.42, .04, .16), "FFFFFF", r=.02, bump=0); g.box((0, y + .075, z + .17), (.28, .02, .05), "4A7FC0", r=.01, bump=0)
+        g.cyl((-w * .62, y - .02, z - .1), .05, .22, chrome(), rot=(90, 0, 0), r=.015)
+
+
+def door(g, half, up, e, y0, y1, z0, z1, handle=True):
+    """둥근 차체(blob) 옆면에 붙는 문 선과 손잡이"""
+    def side(y, z):
+        q = 1 - abs(y / half[1]) ** (2 / e) - abs((z - up) / half[2]) ** (2 / e)
+        return half[0] * max(q, 0) ** (e / 2)
+    for k in (-1, 1):
+        line = [(y0, z1), (y0, z0), (y1, z0), (y1, z1)]
+        pts = []
+        for a, b in zip(line, line[1:]):
+            pts += [(a[0] + (b[0] - a[0]) * i / 8, a[1] + (b[1] - a[1]) * i / 8) for i in range(8)]
+        g.tube([(k * side(y, z), y, z) for y, z in pts + [line[-1]]], .011, "8C879A", bump=0)
+        if handle:
+            y, z = y1 - .16, z1 - .08
+            g.blob((k * (side(y, z) + .012), y, z), (.022, .09, .026), chrome())
 
 
 def car(g, paint, simple=False, happy=False, spin=None, missing=0):
@@ -608,20 +779,34 @@ def car(g, paint, simple=False, happy=False, spin=None, missing=0):
     g.blob((0, .22, 1.22), (.76, .86, .56), paint, e=.7)
     glass = mat(*GLASS)
     g.blob((0, -.36, 1.3), (.6, .3, .32), glass, e=.6, rot=(-22, 0, 0))
-    g.blob((0, .82, 1.3), (.55, .27, .28), glass, e=.6, rot=(20, 0, 0))
+    g.blob((0, .86, 1.3), (.55, .27, .28), glass, e=.6, rot=(20, 0, 0))
     for k in (-1, 1):
         g.blob((k * .6, .22, 1.3), (.19, .52, .28), glass, e=.6, rot=(0, k * -10, 0))
         g.blob((k * .97, -.35, 1.08), (.13, .1, .13), paint, e=.8)
-        g.blob((k * .62, 1.27, .82), (.13, .08, .1), "FF5A4F", e=.7)
+        g.blob((k * .62, 1.27, .82), (.13, .08, .1), "FF5A4F", e=.7, rough=.1, glow=.35, coat=1.0)
+    if not simple:
+        bumper(g, -1.2); bumper(g, 1.24, back=True)
+        door(g, (.95, 1.35, .5), .72, .62, -.42, .5, .5, 1.0)
+        for k in (-1, 1):              # 와이퍼
+            g.tube([(k * .1 - .05, -.71, 1.18), (k * .1 + .16, -.67, 1.36)], .013, "3B3945", bump=0)
+        g.tube([(.5, .72, 1.42), (.52, .95, 2.05)], .018, chrome()); g.blob((.52, .95, 2.06), (.035,) * 3, "FF6B5E", bump=0)
     wheels(g, spin, simple, missing=missing)
     face(g, happy, simple)
+
+
+def big_trim(g, back):
+    """버스·소방차·트럭: 범퍼, 뒷등, 옆거울"""
+    bumper(g, -1.38, .36, .82); bumper(g, back, .36, .8, back=True)
+    for k in (-1, 1):
+        g.blob((k * .68, back - .04, .72), (.13, .06, .1), "FF5A4F", e=.7, rough=.1, glow=.35, coat=1.0)
+        g.tube([(k * .9, -1.0, 1.35), (k * 1.08, -1.12, 1.4)], .02, "4A4458", bump=0); g.box((k * 1.1, -1.13, 1.36), (.1, .05, .24), chrome(), r=.03)
 
 
 # ---------------------------------------------------------------- 등장인물(안내자와 친구 자동차)
 
 def c_guide(g, happy):
     """정비소 아저씨: 파란 모자, 콧수염, 지붕 위 공구"""
-    car(g, mat("F58A2E", .3, 0, .05), happy=happy)
+    car(g, gloss("F58A2E"), happy=happy)
     h = Group((0, -.05, 1.72), 0, 1, g)
     h.blob((0, .05, .1), (.55, .55, .3), "2F6FD0", e=.8)
     h.blob((0, -.5, .02), (.46, .34, .06), "2458AE", e=.8, rot=(8, 0, 0))
@@ -633,7 +818,7 @@ def c_guide(g, happy):
 
 
 def c_bus(g, happy):
-    paint = mat("35B57A", .3, 0, .05)
+    paint = gloss("35B57A")
     g.blob((0, .15, 1.12), (.98, 1.5, .92), paint, e=.4)
     g.blob((0, .15, 1.98), (.84, 1.3, .12), "FFFFFF", e=.5)
     glass = mat(*GLASS)
@@ -642,12 +827,18 @@ def c_bus(g, happy):
         for y in (-.75, .1, .95):
             g.blob((k * .93, y, 1.5), (.09, .34, .26), glass, e=.45)
         g.box((k * .97, .15, .95), (.04, 2.5, .1), "FFFFFF", r=.02)
+    big_trim(g, 1.62)
+    door(g, (.98, 1.5, .92), 1.12, .4, -1.02, -.45, .52, 1.75)
+    for y in (-.4, .7):              # 지붕 창과 난간
+        g.box((0, y, 2.09), (.7, .5, .05), "DDE6F2", r=.02)
+    for k in (-1, 1):
+        g.tube([(k * .68, -.8, 2.12), (k * .68, 1.1, 2.12)], .022, chrome())
     wheels(g, ys=(-.8, 1.0), x=.88)
     face(g, happy)
 
 
 def c_fire(g, happy):
-    red = mat("F0453A", .3, 0, .05)
+    red = gloss("F0453A")
     g.blob((0, -.45, 1.0), (.96, .9, .78), red, e=.45)
     g.blob((0, .75, .85), (.95, 1.0, .5), red, e=.4)
     glass = mat(*GLASS)
@@ -659,12 +850,14 @@ def c_fire(g, happy):
         g.blob((k * .3, -.5, 1.84), (.18, .16, .14), "4AA3F0", glow=.6)
     for i in range(7):
         g.box((0, -.4 + i * .32, 1.51 + i * .034), (.4, .06, .06), "E4E7EE", r=.02)
+    big_trim(g, 1.74)
+    door(g.shift(0, -.45), (.96, .9, .78), 1.0, .45, -.38, .32, .5, 1.6)
     wheels(g, ys=(-.75, 1.0), x=.88)
     face(g, happy)
 
 
 def c_police(g, happy):
-    car(g, mat("F7F7FB", .3, 0, .05), happy=happy)
+    car(g, gloss("F7F7FB"), happy=happy)
     g.blob((0, .1, .7), (.965, .62, .47), "3767C8", e=.6)
     g.box((0, .15, 1.8), (.8, .22, .08), "4A4458", r=.03)
     g.blob((-.24, .15, 1.9), (.19, .14, .13), "F0453A", glow=.6); g.blob((.24, .15, 1.9), (.19, .14, .13), "3C8DFF", glow=.6)
@@ -674,7 +867,7 @@ def c_police(g, happy):
 
 def c_baby(g, happy):
     """아기 자동차: 머리가 크고 짧은 분홍 자동차, 지붕에 새싹 같은 리본"""
-    paint = mat("FF9EC4", .3, 0, .05)
+    paint = gloss("FF9EC4")
     b = Group((0, 0, 0), 0, .72, g)
     b.blob((0, 0, .72), (.98, 1.12, .52), paint, e=.7)
     b.blob((0, .08, 1.3), (.86, .84, .66), paint, e=.8)
@@ -710,6 +903,8 @@ def s_truck(g, paint, happy, spin):
     g.box((-.38, .72, 1.18), (.72, .72, .72), "D59A5B", r=.05, bump=.3)
     g.box((-.38, .35, 1.18), (.74, .03, .14), "F3D9A2", r=.01); g.box((-.38, .72, 1.55), (.14, .74, .03), "F3D9A2", r=.01)
     g.blob((.42, .6, 1.2), (.36,) * 3, "FF8FC0"); g.blob((.35, 1.28, 1.14), (.32,) * 3, "5BC8F0"); g.blob((-.35, 1.32, 1.1), (.28,) * 3, "FFD93D")
+    big_trim(g, 1.74)
+    door(g.shift(0, -.55), (.95, .82, .8), 1.02, .45, -.38, .32, .5, 1.6)
     wheels(g, spin, ys=SHAPES["truck"]["wheels"], x=.88)
     face(g, happy)
 
@@ -721,6 +916,12 @@ def s_bus(g, paint, happy, spin):
     windows(g, (-.75, .1, .95), .93, 1.5, (.09, .34, .26))
     for k in (-1, 1):
         g.box((k * .97, .15, 1.08), (.04, 2.5, .1), "FFFFFF", r=.02)
+    big_trim(g, 1.62)
+    door(g, (.98, 1.5, .92), 1.12, .4, -1.02, -.45, .52, 1.75)
+    for y in (-.4, .7):              # 지붕 창과 난간
+        g.box((0, y, 2.09), (.7, .5, .05), "DDE6F2", r=.02)
+    for k in (-1, 1):
+        g.tube([(k * .68, -.8, 2.12), (k * .68, 1.1, 2.12)], .022, chrome())
     wheels(g, spin, ys=SHAPES["bus"]["wheels"], x=.88)
     face(g, happy)
 
@@ -743,6 +944,8 @@ def s_fire(g, paint, happy, spin):
         g.blob((k * .34, -.5, 1.86), (.2, .17, .16), "4AA3F0", glow=.6)
     for i in range(8):
         g.box((0, -.55 + i * .32, 1.61 + i * .034), (.48, .07, .07), "F4F1EC", r=.02)
+    big_trim(g, 1.74)
+    door(g.shift(0, -.45), (.96, .9, .78), 1.0, .45, -.38, .32, .5, 1.6)
     wheels(g, spin, ys=SHAPES["fire"]["wheels"], x=.88)
     face(g, happy)
 
@@ -752,6 +955,9 @@ def s_sports(g, paint, happy, spin):
     g.blob((0, .05, .66), (1.02, 1.48, .4), paint, e=.6)
     g.blob((0, .32, 1.02), (.74, .8, .4), mat(*GLASS), e=.65)
     g.blob((0, .36, 1.36), (.6, .52, .12), paint, e=.7)
+    bumper(g, -1.36, .3, .86); bumper(g, 1.42, .3, .82, back=True)
+    door(g, (1.02, 1.48, .4), .66, .6, -.35, .5, .48, .88)
+    g.box((0, -.72, 1.0), (.42, .3, .06), "35333F", r=.03)              # 보닛 공기 구멍
     for k in (-1, 1):
         g.box((k * .17, .4, 1.475), (.13, .7, .02), "FFFFFF", r=.01)
         g.box((k * .6, 1.3, 1.2), (.1, .16, .5), "4A4458", r=.03, rot=(-12, 0, 0))
@@ -780,6 +986,11 @@ def s_camper(g, paint, happy, spin):
         g.cyl((k * .93, -.68, 1.9), .16, .1, mat(*GLASS), rot=(0, 90, 0), r=.03)
     g.box((-.4, .95, 2.36), (.24, .24, .36), "D9694A", r=.04); g.box((-.4, .95, 2.55), (.32, .32, .08), "FFFFFF", r=.02)
     g.blob((.32, .4, 2.36), (.24, 1.0, .07), "FF8FC0", e=.9); g.blob((.32, .4, 2.41), (.06, .9, .04), "FFFFFF", e=.9)
+    bumper(g, -1.34, .34, .8); bumper(g, 1.62, .34, .8, back=True)
+    for k in (-1, 1):
+        g.blob((k * .72, 1.6, .74), (.12, .06, .1), "FF5A4F", e=.7, rough=.1, glow=.35, coat=1.0)
+    door(g.shift(0, -.6), (.94, .8, .6), .84, .5, -.36, .3, .5, 1.12)
+    g.tube([(-.62, .95, 2.32), (.62, .95, 2.32)], .02, chrome())
     wheels(g, spin, ys=SHAPES["camper"]["wheels"], x=.88)
     face(Group((0, -.1, 0), 0, 1, g), happy)
 
@@ -866,11 +1077,11 @@ def do_map():
     sand = wide(land, 1) - land
     for d, z, c in ((2, -.66, "62CCE8"), (1, -.63, "A9EAF6")):
         tiles(g, wide(sand | land, d), SIDE, z, .02, c, r=0, rough=.3, bump=0)
-    checker(g, sand, SIDE, -.2, .6, "F6DFAA", "F1D79C", bump=.2)
+    checker(g, sand, SIDE, -.2, .6, "F6DFAA", "F1D79C", tex="plaster")
     tiles(g, land, SIDE, -.13, .6, "B98452", bump=.3)
-    checker(g, land - roads - yard - pond, SIDE, 0, .16, *GRASS, bump=.3)
-    checker(g, yard, SIDE, 0, .16, "9BDB5A", "93D452", bump=.3)
-    checker(g, roads - yard, SIDE, .01, .17, *ROAD, r=.02)
+    checker(g, land - roads - yard - pond, SIDE, 0, .16, *GRASS, tex="grass")
+    checker(g, yard, SIDE, 0, .16, "9BDB5A", "93D452", tex="grass")
+    checker(g, roads - yard, SIDE, .01, .17, *ROAD, r=.02, tex="road")
     tiles(g, pond, SIDE, -.07, .06, "4FC3E8", r=0, rough=.1, bump=.5)
     boat(g, cell(-4.4, 7.6, -.04), "F04A3C", .6); boat(g, cell(7.4, -4.4, -.04), "FFD93D", .6)
     for r in LAYOUT["roads"]:          # 가운데 점선
@@ -911,9 +1122,9 @@ VILLAGE_VIEW = 6.9             # 마을 그림의 폭(단위). 게임은 scripts
 VILLAGE_UP = .8                # 그림 가운데의 높이
 
 
-def do_villages():
+def do_villages(only=None):
     """마을 건물 묶음: 두꺼운 마름모 판 위에 올린 모형. 월드맵과 마을 화면이 함께 쓴다"""
-    for vid in IDS:
+    for vid in [only] if only else IDS:
         reset()
         ortho(VILLAGE_VIEW, ISO, (0, 0, VILLAGE_UP))
         bpy.ops.mesh.primitive_plane_add(size=30)
@@ -922,7 +1133,7 @@ def do_villages():
         g, (a, b) = Group(), THEME[vid]
         g.box((0, 0, .03), (4.5, 4.5, .1), a, r=.05, rot=(0, 0, 45))
         n = 5
-        checker(Group((0, 0, 0), 0, 1, g), [(i - n // 2, j - n // 2) for i in range(n) for j in range(n)], 4.24 / n, .12, .1, *PLAZA[vid], r=.015, bump=.05)
+        checker(Group((0, 0, 0), 0, 1, g), [(i - n // 2, j - n // 2) for i in range(n) for j in range(n)], 4.24 / n, .12, .1, *PLAZA[vid], r=.015, tex="grass" if vid in ("racing", "study") else "tile")
         turn = LAYOUT["villages"][vid]["turn"]
         k = math.radians(turn)
         VILLAGES[vid](Group((.12 * math.sin(k), -.12 * math.cos(k), .12), turn, 1.06, g))
@@ -1027,23 +1238,41 @@ def house(g, at, spec, lit, w=2.3):
     """산책길의 작은 집: 불 켜진 창문 둘, 둥근 문, 그림 간판, 창가 꽃"""
     wall, roof, shape, kind = spec
     t = Group(at, 0, 1, g)
-    t.box((0, 0, .85 if shape == "gable" else .76), (w, 1.7, 1.7 if shape == "gable" else 1.52), wall, r=.16 if shape == "gable" else .04)
+    t.box((0, 0, .85 if shape == "gable" else .76), (w, 1.7, 1.7 if shape == "gable" else 1.52), wall, r=.16 if shape == "gable" else .04, tex="plank" if shape == "round" else "plaster")
+    for k in (-1, 1):              # 벽돌 모서리 기둥과 처마 물받이
+        t.box((k * (w / 2 - .06), -.8, .82), (.2, .2, 1.5), "F2B48C", r=.02, tex="brick")
     t.box((0, 0, .1), (w + .1, 1.8, .2), "FFFFFF", r=.06)
     if shape == "gable":
         t.flat([(-w / 2 - .22, 0), (w / 2 + .22, 0), (0, 1.15)], (0, 0, 1.62), .98, roof, (90, 0, 0), curved=False, bevel=.09)
-        t.box((w * .27, .2, 2.45), (.28, .28, .7), "FFFFFF", r=.05); t.box((w * .27, .2, 2.82), (.36, .36, .1), roof, r=.04)
+        q = Group((0, 0, 0), 0, 1, t)      # 기왓장: 두 지붕면에 줄줄이 올린다
+        slope = math.atan2(1.15, w / 2 + .22)
+        for k in (-1, 1):
+            for i in range(5):
+                u = (i + .5) / 5
+                q.box((k * (w / 2 + .26) * (1 - u), 0, 1.66 + 1.17 * u + .07), ((w / 2 + .22) / math.cos(slope) / 5 * 1.12, 2.06, .06), roof, r=.02, rot=(0, k * (math.degrees(slope) + 4), 0), tex="shingle_top")
+            t.tube([(k * (w / 2 + .27), -1.02, 1.62), (k * (w / 2 + .27), 1.02, 1.62)], .05, "F4F1EC", bump=0)
+            t.cyl((k * (w / 2 + .08), -.9, .85), .035, 1.5, "F4F1EC", r=.01)
+        t.box((w * .27, .2, 2.45), (.28, .28, .7), "F2B48C", r=.03, tex="brick"); t.box((w * .27, .2, 2.82), (.36, .36, .1), roof, r=.04)
     else:                          # 상자를 쌓은 지붕: round는 세 단, dome은 네 단
         for k in range(3 if shape == "round" else 4):
             q = 1 - k * (.26 if shape == "round" else .22)
-            t.box((0, 0, 1.6 + k * .27), ((w + .3) * q, 2.0 * q, .29), roof if k % 2 == 0 else "FFFFFF" if shape == "dome" else roof, r=.07)
+            t.box((0, 0, 1.6 + k * .27), ((w + .3) * q, 2.0 * q, .29), roof if k % 2 == 0 else "FFFFFF" if shape == "dome" else roof, r=.07, tex="shingle")
     sign(t, (0, -1.12 if shape == "gable" else -1.08, 2.02 if shape == "gable" else 1.86), kind)
     t.flat([(-.27, 0), (.27, 0), (.27, .62), (.19, .82), (0, .9), (-.19, .82), (-.27, .62)], (0, -.86, .2), .05, roof, (90, 0, 0), curved=False, bevel=.03)
-    t.blob((.15, -.96, .6), (.045, .04, .045), "FFD93D", bump=0)
+    t.blob((.15, -.96, .6), (.045, .04, .045), chrome())
+    t.box((0, -1.02, .06), (.8, .4, .12), "D9D3E2", r=.03, tex="road"); t.box((0, -.93, .8), (.26, .03, .2), "FFF3C4" if lit else "BFE9FF", r=.04, rough=.1, glow=1.2 if lit else .1, bump=0)
+    awning(t, (0, -.94, 1.2), .74, "FFFFFF", roof)
+    for k in (-1, 1):              # 문 옆 벽등
+        t.box((k * .4, -.88, .98), (.07, .08, .1), "4A4458", r=.02); t.blob((k * .4, -.94, .92), (.05, .05, .07), "FFE9A0", glow=2.2 if lit else .4, bump=0)
     for k in (-1, 1):
         x = k * w * .325
         t.box((x, -.85, 1.0), (.6, .1, .62), "FFFFFF", r=.06)
         t.box((x, -.89, 1.0), (.46, .06, .48), "FFE9A0" if lit else "BFE9FF", r=.04, rough=.2, glow=1.5 if lit else .25, bump=0)
         t.box((x, -.93, 1.0), (.04, .04, .5), "FFFFFF", r=.01); t.box((x, -.93, 1.0), (.48, .04, .04), "FFFFFF", r=.01)
+        for q in (-1, 1):          # 덧창
+            t.box((x + q * .36, -.89, 1.0), (.13, .06, .6), roof, r=.02)
+            for i in range(4):
+                t.box((x + q * .36, -.925, .8 + i * .13), (.09, .02, .03), "FFFFFF", r=.005, bump=0)
         planter(Group((x, -1.0, .52), 0, .62, t), (0, 0, 0), .95)
 
 
@@ -1074,8 +1303,8 @@ def do_street(vid, walk=False):
         road = {(i, j) for i, j in seen if ring(i, j) in (4, 5) or (j in (4, 5) and i < 0) or (i in (4, 5) and j < 0)}
         curb = set()
     grass = seen - road
-    checker(g, grass, side, 0, 1.0, *GRASS, bump=.25)
-    checker(g, road, side, -.04, 1.0, *ROAD, r=.02, bump=.06)
+    checker(g, grass, side, 0, 1.0, *GRASS, tex="grass")
+    checker(g, road, side, -.04, 1.0, *ROAD, r=.02, tex="road")
     if vid not in ("plain", "night"):
         for i, j in sorted(road):      # 길 가운데 점선
             if walk:
@@ -1121,6 +1350,38 @@ def do_street(vid, walk=False):
     save(render(CANVAS, True), f"{'lane' if walk else 'street'}_{vid}", 88)
 
 
+def do_bits():
+    """풀밭에 수백 포기씩 심는 작은 꽃과 풀 네 칸(scripts/meadow.gd가 한 번에 그린다): 데이지, 튤립, 풀, 방울꽃"""
+    sheet = Image.new("RGBA", (512, 128))
+    for i in range(4):
+        reset(); ortho(1.28, ISO, (0, 0, .35))
+        g = Group()
+        blade = lambda x, y, lean, h, c="5DB83C": g.tube([(x, y, 0), (x + lean * .4, y, h * .6), (x + lean, y, h)], .02, c, bump=0)
+        if i == 0:
+            for x, y, s in ((-.17, .05, 1.5), (.16, .1, 1.3), (.02, -.14, 1.7)):
+                flower(g, (x, y, 0), "FFFFFF", s)
+        elif i == 1:
+            for x, y, h, c in ((-.18, .06, .42, "FF7FA6"), (.17, .1, .36, "FFC93D"), (.0, -.12, .46, "FF9EC4")):
+                blade(x, y, 0, h); blade(x + .02, y, .12, .2)
+                for a in range(3):
+                    t = a * math.tau / 3 + .6
+                    g.blob((x + .035 * math.cos(t), y + .035 * math.sin(t), h + .06), (.06, .06, .1), c, bump=0)
+        elif i == 2:
+            for k in range(11):
+                blade(rng.uniform(-.2, .2), rng.uniform(-.14, .14), rng.uniform(-.13, .13), rng.uniform(.18, .36), ("6CC442", "5DB83C", "8FDB62")[k % 3])
+        else:
+            for x, y, h in ((-.16, .08, .34), (.16, .06, .4), (.0, -.12, .32)):
+                blade(x, y, 0, h)
+                for k in range(3):
+                    g.blob((x + (k - 1) * .055, y, h - abs(k - 1) * .04), (.045, .045, .055), ("8E9BFF", "B98AF7", "7FB4FF")[k], bump=0)
+        bpy.ops.mesh.primitive_plane_add(size=30)
+        bpy.context.object.is_shadow_catcher = True
+        f = soften(render((128, 128), True), 60)
+        sheet = sheet.resize((f.width * 4, f.height)) if i == 0 else sheet
+        sheet.paste(f, (i * f.width, 0))
+    save(sheet, "bits", 90)
+
+
 def soften(im, edge=42):
     """그림 칸을 벗어나는 그림자가 네모나게 잘려 보이지 않게, 가장자리로 갈수록 옅게 한다"""
     a = np.array(im)
@@ -1150,9 +1411,9 @@ def do_houses(vid):
 def car_frame(size, elevation, turn, width, lift, build=None, **kw):
     """자동차 한 장과, 색을 입힐 자리(차체)만 흰 마스크 한 장"""
     reset()
-    bpy.context.scene.cycles.samples = 8 if PREVIEW else 32
+    bpy.context.scene.cycles.samples = 8 if PREVIEW else 16
     ortho(width, elevation, (0, 0, lift))
-    paint = mat("F2F2F2", .3, 0, .05)
+    paint = gloss("ABABAB")            # 회색으로 그려 두면 색을 입힐 때 흰 광택이 색과 구분된다(car_paint.gdshader)
     (build or car)(Group((0, 0, 0), turn), paint, **kw)
     color = render((size, size), True)
     for m in bpy.data.materials:       # 마스크: 차체는 흰빛, 나머지는 검정
@@ -1205,7 +1466,7 @@ def do_cast_run(name):
     sheet = Image.new("RGBA", (1280, 1280))
     for i in range(4):
         reset()
-        bpy.context.scene.cycles.samples = 8 if PREVIEW else 32
+        bpy.context.scene.cycles.samples = 8 if PREVIEW else 16
         ortho(4.2, ISO, (0, 0, 1.05))
         ROLL = math.radians(15 * i)
         build(Group((0, 0, 0), turn), False)
@@ -1239,7 +1500,12 @@ def do_sky():
 
 def r_lamp(g):
     g.cyl((0, 0, 1.35), .07, 2.7, "FFFFFF", r=.02); g.cyl((0, 0, .1), .22, .2, "5B6BD0"); g.cyl((0, 0, .28), .12, .2, "5B6BD0")
-    g.blob((0, 0, 2.86), (.3, .3, .3), "FFF6D8", glow=.25, bump=0); g.blob((0, 0, 3.14), (.34, .34, .12), "5B6BD0")
+    g.blob((0, 0, 2.86), (.3, .3, .3), "FFF6D8", glow=.6, bump=0); g.blob((0, 0, 3.14), (.34, .34, .12), "5B6BD0"); g.blob((0, 0, 3.28), (.06,) * 3, "FFD93D", bump=0)
+    g.ring((0, 0, 2.6), .1, .035, chrome()); g.ring((0, 0, 1.0), .08, .03, chrome())
+    for k in (-1, 1):              # 꽃바구니
+        g.tube([(0, 0, 2.1), (k * .3, 0, 2.16), (k * .42, 0, 2.02)], .022, "5B6BD0", bump=0); g.blob((k * .42, 0, 1.86), (.17, .15, .13), "55B446", bump=.4)
+        for i in range(4):
+            g.blob((k * .42 + .11 * math.cos(i * 1.6), -.1, 1.88 + .07 * math.sin(i * 1.6)), (.05, .04, .05), ("FF8FC0", "FFFFFF")[i % 2], bump=0)
 
 
 def r_flag(g):
@@ -1394,9 +1660,9 @@ def p_sponge(g):
 
 def p_home(g):
     """시작 의식에서 받는 내 차고"""
-    g.box((0, 0, .95), (3.3, 2.0, 1.9), "6EC6FF", r=.08)            # 네모난 몸통과 계단 지붕
+    g.box((0, 0, .95), (3.3, 2.0, 1.9), "6EC6FF", r=.06, tex="plank")            # 네모난 몸통과 계단 지붕
     for i, (w, c) in enumerate(((3.7, "FF7FA6"), (2.9, "FF9DBB"), (2.0, "FF7FA6"))):
-        g.box((0, 0, 2.02 + i * .27), (w, 2.4 - i * .5, .29), c, r=.08)
+        g.box((0, 0, 2.02 + i * .27), (w, 2.4 - i * .5, .29), c, r=.08, tex="shingle")
     g.box((0, -.98, .86), (2.5, .14, 1.72), "FFFFFF", r=.05); g.box((0, -1.03, .78), (2.2, .12, 1.56), "3F5E86", r=.04)
     for i in range(3):
         g.box((0, -1.1, 1.48 - i * .13), (2.14, .05, .1), "FFE9A8", r=.03)
@@ -1451,11 +1717,11 @@ def iso_room(name, wall, trim, floor, furnish):
     corner = (0, (540 - 330) / 100 / SIN, 0)
     side = SCENE["tile"][0] / 100 / math.sqrt(2)
     f = Group(tuple(a + b for a, b in zip(corner, cell(.5, .5, 0, side))))
-    checker(f, [(i, j) for i in range(24) for j in range(24)], side, 0, .3, *floor, r=.015, bump=.05)
+    checker(f, [(i, j) for i in range(24) for j in range(24)], side, 0, .3, *floor, r=.015, tex="tile")
     walls = []
     for k, turn in ((-1, 45), (1, -45)):
         w = Group(corner, turn)
-        w.box((k * 13, .15, 8), (26, .3, 17), wall[k > 0], r=0, bump=0, smooth=False, rough=1)
+        w.box((k * 13, .15, 8), (26, .3, 17), wall[k > 0], r=0, smooth=False, rough=.9, tex="plaster")
         w.box((k * 13, -.05, .5), (26, .14, 1.0), trim, r=.03); w.box((k * 13, -.09, 1.04), (26, .2, .1), "FFFFFF", r=.03)
         walls.append(w)
     furnish(*walls)
@@ -1547,8 +1813,8 @@ def do_track():
     reset()
     ortho(PERIOD, ISO, (0, 0, up))
     g = Group()
-    g.box((0, (row(430) + row(1200)) / 2, -.3), (PERIOD * 4, row(430) - row(1200), .6), "97DA55", r=0, bump=0, rough=1, smooth=False)
-    g.box((0, (row(655) + row(1035)) / 2, .02), (PERIOD * 4, row(655) - row(1035), .06), "6A6874", r=0, bump=0, rough=1, smooth=False)
+    g.box((0, (row(430) + row(1200)) / 2, -.3), (PERIOD * 4, row(430) - row(1200), .6), "97DA55", r=0, rough=1, smooth=False, tex="lawn_loop")
+    g.box((0, (row(655) + row(1035)) / 2, .02), (PERIOD * 4, row(655) - row(1035), .06), "6A6874", r=0, rough=1, smooth=False, tex="asphalt_loop")
     for px in (655, 1035):
         for i in range(-24, 24):
             g.box((i * 1.5 + .75, row(px), .1), (1.46, .4, .24), "FFFFFF" if i % 2 else "F04A3C", r=.06, bump=0)
@@ -1758,7 +2024,8 @@ def do_car_big():
     f.append(car_frame(640, ISO, FRONT, 3.7, .85, happy=True))
     f.append(car_frame(640, ISO, 22, 3.7, .85))
     body, mask = f[-1]               # 앱 아이콘: 노란 자동차
-    tint = Image.composite(ImageChops.multiply(body, Image.new("RGBA", body.size, (255, 217, 61, 255))), body, mask.convert("L"))
+    lit = Image.merge("RGBA", [c.point(lambda v: min(255, int(v / PAINT_GREY))) for c in body.split()[:3]] + [body.getchannel("A")])
+    tint = Image.composite(ImageChops.multiply(lit, Image.new("RGBA", body.size, (255, 217, 61, 255))), body, mask.convert("L"))
     icon = Image.new("RGBA", body.size, (111, 211, 234, 255))
     icon.alpha_composite(tint)
     icon.convert("RGB").resize((256, 256)).save(OUT / "icon.png")
@@ -1781,7 +2048,7 @@ def do_cast_dir(name):
     for k in (0, 1):
         for i, t in enumerate(DIRS):
             reset()
-            bpy.context.scene.cycles.samples = 8 if PREVIEW else 32
+            bpy.context.scene.cycles.samples = 8 if PREVIEW else 16
             ortho(4.2, ISO, (0, 0, 1.05))
             ROLL = math.radians(30 * k)
             CAST[name](Group((0, 0, 0), -t), False)
@@ -1801,9 +2068,9 @@ def do_shop_car(name):
 
 
 if __name__ == "__main__":
-    for target in [a for a in sys.argv[1:] if a in ("map", "villages", "car_map", "car_big", "car_side", "cast", "props", "room", "classroom", "track", "race_props", "snackbar", "audience", "snacks", "sky", "street_props", "all") or a.startswith(("street:", "lane:", "houses:", "car_dir:", "cast_dir:", "prop:", "cast:", "cast_run:", "shop_car:", "moods:"))]:
+    for target in [a for a in sys.argv[1:] if a in ("map", "villages", "car_map", "car_big", "car_side", "cast", "props", "room", "classroom", "track", "race_props", "snackbar", "audience", "snacks", "sky", "street_props", "bits", "all") or a.startswith(("street:", "lane:", "houses:", "car_dir:", "cast_dir:", "prop:", "cast:", "cast_run:", "shop_car:", "moods:", "villages:"))]:
         if target == "all":
-            do_map(); do_villages(); do_car_map(); do_car_big(); do_car_side(); do_cast(); do_props(); do_room(); do_classroom(); do_track(); do_race_props(); do_snackbar(); do_audience(); do_snacks(); do_sky(); do_street_props()
+            do_map(); do_villages(); do_car_map(); do_car_big(); do_car_side(); do_cast(); do_props(); do_room(); do_classroom(); do_track(); do_race_props(); do_snackbar(); do_audience(); do_snacks(); do_sky(); do_street_props(); do_bits()
             for name in CAST:
                 do_cast_run(name)
                 do_cast_dir(name)
@@ -1836,7 +2103,9 @@ if __name__ == "__main__":
             do_cast_run(target[9:])
         elif target.startswith("moods:"):
             do_moods(target[6:])
+        elif target.startswith("villages:"):
+            do_villages(target[9:])
         elif target.startswith("shop_car:"):
             do_shop_car(target[9:])
         else:
-            {"map": do_map, "villages": do_villages, "car_map": do_car_map, "car_big": do_car_big, "car_side": do_car_side, "cast": do_cast, "props": do_props, "room": do_room, "classroom": do_classroom, "track": do_track, "race_props": do_race_props, "snackbar": do_snackbar, "audience": do_audience, "snacks": do_snacks, "sky": do_sky, "street_props": do_street_props}[target]()
+            {"map": do_map, "villages": do_villages, "car_map": do_car_map, "car_big": do_car_big, "car_side": do_car_side, "cast": do_cast, "props": do_props, "room": do_room, "classroom": do_classroom, "track": do_track, "race_props": do_race_props, "snackbar": do_snackbar, "audience": do_audience, "snacks": do_snacks, "sky": do_sky, "street_props": do_street_props, "bits": do_bits}[target]()

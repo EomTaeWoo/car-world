@@ -39,9 +39,11 @@ var cards := {}                          # 미션 id → PictureButton
 
 
 func _ready() -> void:
-	add_child(Scenery.new(village.id))
+	var scenery := Scenery.new(village.id)
+	add_child(scenery)
 	add_child(stage)
-	Scenery.furnish(stage, village.id, "street")
+	scenery.furnish(stage)
+	add_child(scenery.air)
 	friends = Strollers.new(_who_is_here(), stage, "village", 0.6)
 	var stand := Iso.to_screen(CAR_AT, "village")
 	car.position = stand - Vector2(2, 1) * 460.0      # 왼쪽 위에서 길을 따라 들어온다

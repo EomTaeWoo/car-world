@@ -43,4 +43,7 @@ func draw(on: CanvasItem, at: Vector2, facing: Vector2, how_big: float) -> void:
 	for p in puffs:
 		var t: float = p.age / LIFE
 		var from := (Vector2(p.x, p.y) - at) / how_big - facing * 150.0
-		on.draw_circle(from - Vector2(0, 12.0 + t * 34.0), p.size * (0.7 + t), Color(1.0, 0.97, 0.9, 0.6 * (1.0 - t)))
+		var at_now := from - Vector2(0, 12.0 + t * 34.0)
+		var fade := (1.0 - t) * (1.0 - t * 0.3)      # 아래는 흙빛, 위는 햇빛을 받아 밝은 두 겹 먼지
+		on.draw_circle(at_now + Vector2(3, 5), p.size * (0.8 + t), Color(0.93, 0.83, 0.66, 0.35 * fade))
+		on.draw_circle(at_now, p.size * (0.7 + t), Color(1.0, 0.97, 0.9, 0.6 * fade))
