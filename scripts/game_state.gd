@@ -1,5 +1,5 @@
 extends Node
-## 저장되는 상태(autoload `GameState`): 코인, 별 스티커, 열린 마을, 내 자동차 색, 시작 의식, 깬 미션.
+## 저장되는 상태(autoload `GameState`): 코인, 별 스티커, 열린 마을, 내 자동차 색, 시작 의식, 깬 미션, 트로피.
 ## 값은 아래 함수로만 바꾼다. 바뀔 때마다 바로 저장하고 `changed`를 보낸다.
 
 signal changed
@@ -15,6 +15,7 @@ var car_color := World.DEFAULT_CAR_COLOR
 
 var intro_done := false                  # 시작 의식을 마쳤는지
 var cleared: Array[String] = []          # 깬 미션("garage/tire" 꼴)
+var trophies: Array[String] = []         # 모은 트로피
 var to_celebrate := ""                   # 새로 열렸는데 월드맵에서 아직 축하하지 않은 마을
 
 var current_village := World.FIRST_VILLAGE   # 자동차가 서 있는 곳. 저장하지 않는다(켜면 늘 처음 마을에서 시작)
@@ -72,11 +73,15 @@ func next_mission(village: String) -> Dictionary:
 func clear_mission(village: String, mission: String) -> Dictionary:
 	var first := not is_cleared(village, mission)
 	var reward := {"coins": Missions.FIRST_COINS if first else Missions.AGAIN_COINS,
-		"stickers": Missions.FIRST_STICKERS if first else 0, "opened": ""}
+		"stickers": Missions.FIRST_STICKERS if first else 0, "trophy": "", "opened": ""}
 	coins += reward.coins
 	stickers += reward.stickers
 	if first:
 		cleared.append("%s/%s" % [village, mission])
+	var trophy: String = Missions.find(village, mission).get("trophy", "")
+	if trophy != "" and trophy not in trophies:
+		reward.trophy = trophy
+		trophies.append(trophy)
 	var next := World.index_of(village) + 1
 	if next_mission(village).is_empty() and next < World.VILLAGES.size() and not is_unlocked(World.VILLAGES[next].id):
 		reward.opened = World.VILLAGES[next].id
@@ -124,6 +129,12 @@ func load_game() -> void:
 			for m: Dictionary in Missions.of(village):
 				if "%s/%s" % [village, m.id] in done:
 					cleared.append("%s/%s" % [village, m.id])
+	trophies = []
+	var cups: Variant = data.get("trophies")
+	if cups is Array:
+		for t in Missions.trophies():
+			if t.id in cups:
+				trophies.append(t.id)
 	var fresh: Variant = data.get("to_celebrate")
 	to_celebrate = fresh if fresh is String and is_unlocked(fresh) else ""
 	changed.emit()
@@ -132,7 +143,8 @@ func load_game() -> void:
 func _commit() -> void:
 	SaveStore.write(JSON.stringify({
 		"version": 1, "coins": coins, "stickers": stickers, "unlocked": unlocked, "car_color": car_color,
-		"intro_done": intro_done, "cleared": cleared, "to_celebrate": to_celebrate}))
+		"intro_done": intro_done, "cleared": cleared, "trophies": trophies,
+		"to_celebrate": to_celebrate}))
 	changed.emit()
 
 

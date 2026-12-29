@@ -48,6 +48,11 @@ func cheer() -> void:
 	jump.tween_property(self, "_lift", 0.0, 0.42).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BOUNCE)
 
 
+## 그림은 왼쪽 앞을 본다. 오른쪽을 보게 뒤집는다.
+func look_right() -> void:
+	_sprite.flip_h = true
+
+
 ## x까지 달려간다. 가는 쪽을 본다(그림은 왼쪽 앞을 본다)
 func drive_to(x: float, seconds: float) -> Tween:
 	moving = true

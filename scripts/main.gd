@@ -128,8 +128,11 @@ func _reward(mission: Node2D, id: String) -> void:
 	var center := screen.position + World.SIZE / 2.0 + Vector2(0, -60)
 	for at: Vector2 in [Vector2(0, 0), Vector2(-520, 120), Vector2(520, 120)]:
 		Burst.fire($HUD, center + at, 30)
+	var cup: String = reward.trophy
+	if cup != "":
+		_show_trophy(load("res://assets/sprites/%s.webp" % cup), center + Vector2(-190, -40))
 	for i: int in reward.stickers:
-		_fly(STAR, center, 3.2, 1.0, true)
+		_fly(STAR, center + Vector2(230 if cup != "" else 0, 0), 2.2 if cup != "" else 3.2, 1.0, true)
 	for i: int in reward.coins:
 		_fly(COIN, center + Vector2((i - (reward.coins - 1) / 2.0) * 150.0, 230), 0.7, 1.2 + i * 0.15, false)
 	await get_tree().create_timer(Missions.PARTY_TIME).timeout
@@ -139,6 +142,21 @@ func _reward(mission: Node2D, id: String) -> void:
 		go_map()
 	else:
 		go_village(village_id)
+
+
+## 새로 받은 트로피를 크게 보여 준다. 진열장은 마을 화면에서 볼 수 있다.
+func _show_trophy(picture: Texture2D, at: Vector2) -> void:
+	var s := Sprite2D.new()
+	s.texture = picture
+	s.scale = Vector2.ZERO
+	s.position = at
+	s.z_index = 20
+	$HUD.add_child(s)
+	var tween := create_tween()
+	tween.tween_property(s, "scale", Vector2(0.9, 0.9), 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_interval(Missions.PARTY_TIME - 1.0)
+	tween.tween_property(s, "scale", Vector2.ZERO, 0.3)
+	tween.tween_callback(s.queue_free)
 
 
 ## 그림 하나가 튀어나와 잠시 머문 뒤 HUD로 날아간다

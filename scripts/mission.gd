@@ -1,5 +1,5 @@
 extends Node2D
-## 미션 화면 공통: 정비소 안 배경, 오른쪽 아래 안내자와 말풍선. 다 하면 complete()를 부른다.
+## 미션 화면 공통: 배경(보통은 정비소 안), 오른쪽 아래 안내자와 말풍선. 다 하면 complete()를 부른다.
 ## 실패는 없다. 틀리면 부드럽게 흔들리고 다시 안내한다.
 
 signal completed
@@ -14,19 +14,25 @@ const Burst := preload("res://scripts/burst.gd")
 const FLOOR := 965.0
 
 var done := false
+var say_at := Vector2(1590, 770)         # 말풍선 꼬리 자리와 몸통을 미는 정도
+var say_lean := -230.0
 var guide := NpcCar.new("guide", Vector2(1670, 1010), 0.85)
 var bubble := PictureBubble.new()
 
 
 func _ready() -> void:
-	var room := Sprite2D.new()
-	room.texture = preload("res://assets/sprites/room.webp")
-	room.position = World.SIZE / 2.0
-	add_child(room)
+	_backdrop()
 	_build()
 	add_child(guide)
 	add_child(bubble)
 	_start()
+
+
+func _backdrop() -> void:
+	var room := Sprite2D.new()
+	room.texture = preload("res://assets/sprites/room.webp")
+	room.position = World.SIZE / 2.0
+	add_child(room)
 
 
 ## 자식이 채운다: 안내자보다 뒤에 놓일 것들
@@ -40,7 +46,7 @@ func _start() -> void:
 
 
 func say(picture: Texture2D, words: String) -> void:
-	bubble.popup(Vector2(1590, 770), [picture], words, 0.0, -230.0)
+	bubble.popup(say_at, [picture], words, 0.0, say_lean)
 
 
 func complete() -> void:

@@ -3,7 +3,7 @@
 
 준비: Python 3.13에서 pip install bpy==5.2.6 pillow
 사용법: python tools/art/build_3d.py <대상> [--preview] [--out 폴더]
-대상: map | villages | street:<마을> | street:plain | room | car_map | car_big | car_side | cast | props | all
+대상: map | villages | street:<마을> | street:plain | room | car_map | car_big | car_side | cast | props | track | race_props | all
 배치 좌표(data/map_layout.json)는 게임과 함께 쓴다. 자리를 바꾸면 map과 villages를 다시 만든다.
 """
 import json, math, pathlib, random, sys, tempfile
@@ -42,7 +42,9 @@ def mat(color, rough=.55, glow=0.0, bump=.12):
     p = nt.nodes["Principled BSDF"]
     p.inputs["Base Color"].default_value = (*rgb(color), 1)
     p.inputs["Roughness"].default_value = rough
-    p.inputs["Coat Weight"].default_value = .15
+    p.inputs["Coat Weight"].default_value = .15 if rough < 1 else 0
+    if rough >= 1:             # 반사가 전혀 없는 바닥(이어 붙이는 그림의 이음매 방지)
+        p.inputs["Specular IOR Level"].default_value = 0
     if glow:
         p.inputs["Emission Color"].default_value = (*rgb(color), 1)
         p.inputs["Emission Strength"].default_value = glow
@@ -932,6 +934,104 @@ def do_room():
     save(render(CANVAS).convert("RGB"), "room", 88)
 
 
+PERIOD = 24                    # 경주 트랙 그림 한 장의 폭(단위). 양옆에 같은 것을 되풀이해 이음매가 없다
+
+
+def do_track():
+    """경주 화면: 옆으로 끝없이 이어 붙이는 트랙(track)과 먼 언덕(track_hills). 하늘은 게임이 칠한다.
+    화면 760px 높이가 y=0, 1단위가 100px이다"""
+    tilt = math.radians(14)
+    up = (760 - 540) / 100 / math.cos(tilt)          # 카메라 가운데가 화면 540px에 오도록
+    row = lambda px: (760 - px) / 100 / math.sin(tilt)   # 화면 높이(px) → 땅의 y
+    reset()
+    ortho(PERIOD, 14, (0, 0, up))
+    g = Group()
+    g.box((0, (row(430) + row(1200)) / 2, -.3), (PERIOD * 4, row(430) - row(1200), .6), "86C940", r=0, bump=0, rough=1)
+    g.box((0, (row(655) + row(1035)) / 2, .02), (PERIOD * 4, row(655) - row(1035), .06), "6A6874", r=0, bump=0, rough=1)
+    for px in (655, 1035):
+        for i in range(-24, 24):
+            g.box((i * 1.5 + .75, row(px), .1), (1.46, .8, .24), "FFFFFF" if i % 2 else "F04A3C", r=.06, bump=0)
+    for px in (782, 908):
+        for i in range(-12, 12):
+            g.box((i * 3 + 1.5, row(px), .06), (1.5, .4, .02), "FFFFFF", r=0, bump=0)
+    for k in (-1, 0, 1):
+        rng.seed(11)
+        t = Group((k * PERIOD, 0, 0), 0, 1, g)
+        for x, px, z in ((-11, 520, 2.0), (-8.6, 480, 1.7), (-1.2, 470, 1.9), (.8, 510, 1.6), (5.6, 480, 2.0), (10.4, 500, 1.8)):
+            tree(t, (x, row(px), 0), z, rng.choice(("4FAE3F", "5DBB45")), rng.choice((None, "F04A3C")))
+        for x, px in ((-9.6, 600), (-6.7, 590), (1.6, 600), (7.5, 595), (11.4, 610)):
+            bush(t, (x, row(px), 0), 1.5, "55B446", rng.choice(("FFFFFF", "FF8FC0", "FFD93D")))
+        st = Group((-4.1, row(545), 0), 0, 1, t)     # 관중석: 꼬마 자동차들이 응원한다
+        for i in range(3):
+            st.box((0, i * .9, .3 + i * .45), (4.4, .95, .6 + i * .9), ("FF8A7A", "FFD0C9", "FF8A7A")[i], r=.05)
+            for j in range(4):
+                mini_car(st, (-1.6 + j * 1.05 + (i % 2) * .2, i * .9 - .05, .6 + i * .9), rng.choice(("4AA3F0", "FFC93D", "7CC94A", "A974F5", "FF8FC0")), 0, .3)
+        awning(st, (0, 1.6, 4.0), 4.8, "FFFFFF", "F04A3C", n=10)
+        for x in (-2.2, 2.2):
+            st.cyl((x, 1.7, 2.0), .08, 4.0, "F4F1EC")
+        for x in (3.0, 9.0):
+            t.cyl((x, row(600), 1.1), .07, 2.2, "F4F1EC"); flag(t, (x + .05, row(600), 1.35), 1.2, .8)
+        tires(t, (4.4, row(615), 0), 3); tires(t, (5.2, row(618), 0), 2, "E5432F"); tires(t, (-11.8, row(615), 0), 2, "E5432F")
+        for x in (2.3, 6.4, -.4):
+            cone(t, (x, row(622), 0), 1.4)
+    save(render((2400, 1080), True), "track", 88)
+    reset()
+    ortho(PERIOD, 14, (0, 0, 0))
+    g = Group()
+    for k in (-1, 0, 1):
+        for x, w, h in ((-9, 5.5, 2.6), (-2.5, 6, 3.3), (4, 5, 2.4), (10, 5.5, 3.0)):
+            g.blob((x + k * PERIOD, 4, -3.2), (w, 2, h + .6), "A9DE63", bump=0)
+        for x, z, c in ((-7, 1.7, .9), (1, 2.0, 1.1), (8, 1.5, .8)):
+            cloud(g, (x + k * PERIOD, 0, z), c)
+    save(render((2400, 600), True), "track_hills", 88)
+
+
+def p_gate(g):
+    """결승선 문"""
+    for x in (-1.9, 1.9):
+        g.cyl((x, 0, 1.5), .13, 3.0, "F04A3C"); g.blob((x, 0, 3.75), (.2,) * 3, "FFD93D")
+    g.box((0, 0, 3.05), (4.3, .3, 1.15), "F04A3C", r=.12)
+    for i in range(10):
+        for j in range(3):
+            g.box((-1.8 + i * .4, -.17, 2.75 + j * .3), (.4, .06, .3), "2E2C36" if (i + j) % 2 else "FFFFFF", r=0, bump=0)
+
+
+def p_signal(g):
+    """신호등. 불은 게임이 켠다(아래에서부터 초록, 노랑, 빨강)"""
+    g.cyl((0, 0, .1), .55, .2, "8F8A9E", r=.06); g.cyl((0, 0, .9), .12, 1.7, "8F8A9E")
+    g.box((0, 0, 2.75), (1.2, .7, 2.7), "4A4458", r=.25)
+    for z, c in ((1.95, "3C5F45"), (2.75, "6B5F38"), (3.55, "6B3A3C")):
+        g.cyl((0, -.34, z), .37, .1, c, rot=(90, 0, 0), r=.03, bump=0)
+        g.blob((0, -.45, z + .36), (.42, .26, .06), "35333F", rot=(12, 0, 0))
+    g.blob((0, 0, 4.15), (.3, .3, .16), "FFD93D")
+
+
+def trophy(cup, sign):
+    def build(g):
+        g.box((0, 0, .14), (1.2, .9, .28), "9A5F38", r=.07); g.box((0, 0, .38), (.85, .65, .24), "B97845", r=.06)
+        g.cyl((0, 0, .72), .22, .5, cup, top=.12, rough=.25)
+        g.blob((0, 0, .98), (.26, .26, .09), cup, rough=.25)
+        g.cyl((0, 0, 1.55), .38, 1.05, cup, top=.74, r=.12, rough=.25, n=48)
+        g.ring((0, 0, 2.08), .7, .08, cup, rough=.25)
+        for k in (-1, 1):
+            g.ring((k * .78, 0, 1.62), .28, .075, cup, rot=(90, 0, 0), rough=.25)
+        if sign == "star":
+            g.star((0, -.66, 1.58), .32, "FFFFFF", .03)
+        else:
+            for z, c in ((1.86, "F04A3C"), (1.58, "FFC93D"), (1.3, "4CC35A")):
+                g.blob((0, -.62 + (1.86 - z) * .22, z), (.15, .1, .15), c, bump=0)
+    return build
+
+
+def do_race_props():
+    for name, build, size, width, elevation, z, turn in (("gate", p_gate, (960, 860), 4.8, 14, 2.0, 0), ("signal", p_signal, (360, 720), 2.35, 6, 2.15, 0),
+                                                         ("trophy_run", trophy("FFC421", "star"), (480, 520), 2.5, 12, 1.15, 0), ("trophy_signal", trophy("5BC8F0", "signal"), (480, 520), 2.5, 12, 1.15, 0)):
+        reset(); ortho(width, elevation, (0, 0, z))
+        bpy.context.scene.camera.data.sensor_fit = "HORIZONTAL"
+        build(Group((0, 0, 0), turn))
+        save(render(size, True), name)
+
+
 def do_car_map():
     """월드맵용: 16방향(0=화면 아래쪽을 봄, 반시계로 22.5도씩)"""
     atlas([car_frame(256, LAYOUT["elevation"], i * 22.5, 3.6, .7, spin=i) for i in range(16)], 4, "car_map")
@@ -951,12 +1051,12 @@ def do_car_big():
 
 
 if __name__ == "__main__":
-    for target in [a for a in sys.argv[1:] if a in ("map", "villages", "car_map", "car_big", "car_side", "cast", "props", "room", "all") or a.startswith("street:")]:
+    for target in [a for a in sys.argv[1:] if a in ("map", "villages", "car_map", "car_big", "car_side", "cast", "props", "room", "track", "race_props", "all") or a.startswith("street:")]:
         if target == "all":
-            do_map(); do_villages(); do_car_map(); do_car_big(); do_car_side(); do_cast(); do_props(); do_room()
+            do_map(); do_villages(); do_car_map(); do_car_big(); do_car_side(); do_cast(); do_props(); do_room(); do_track(); do_race_props()
             for v in (*IDS, "plain"):
                 do_street(v)
         elif target.startswith("street:"):
             do_street(target[7:])
         else:
-            {"map": do_map, "villages": do_villages, "car_map": do_car_map, "car_big": do_car_big, "car_side": do_car_side, "cast": do_cast, "props": do_props, "room": do_room}[target]()
+            {"map": do_map, "villages": do_villages, "car_map": do_car_map, "car_big": do_car_big, "car_side": do_car_side, "cast": do_cast, "props": do_props, "room": do_room, "track": do_track, "race_props": do_race_props}[target]()

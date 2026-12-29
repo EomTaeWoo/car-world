@@ -10,6 +10,12 @@ const MISSIONS := {
 		{"id": "wash", "name": "세차하기", "guide": "깨끗이 씻겨 줘요!", "picture": "sponge",
 			"script": "res://scripts/mission_wash.gd"},
 	],
+	"racing": [
+		{"id": "run", "name": "달리기", "guide": "친구들과 달려 봐요!", "picture": "gate", "trophy": "trophy_run",
+			"script": "res://scripts/mission_run.gd"},
+		{"id": "signal", "name": "신호등 출발", "guide": "초록불에 출발해요!", "picture": "signal", "trophy": "trophy_signal",
+			"script": "res://scripts/mission_signal.gd"},
+	],
 }
 
 const FIRST_COINS := 5              # 처음 깼을 때
@@ -32,6 +38,33 @@ const WASH_RUB := 260.0
 const WASH_REACH := 105.0
 const WASH_TAP := 0.35
 const WASH_RINSE := 1.6             # 물로 헹구는 시간(초)
+
+
+## 달리기: 결승선까지 거리(px), 한 번 누를 때 붙는 속도, 최고 속도(px/초), 속도가 줄어드는 빠르기, 안내를 다시 띄우는 시간(초)
+const RUN_LENGTH := 7000.0
+const RUN_PUSH := 190.0
+const RUN_MAX := 950.0
+const RUN_SLOWDOWN := 0.55
+const RUN_REMIND := 2.5
+
+## 신호등: 신호등 개수, 신호등 사이 거리(px), 빨간불 시간(초, 최소·최대), 노란불 시간(초)
+const SIGNAL_COUNT := 3
+const SIGNAL_GAP := 1900.0
+const SIGNAL_RED := Vector2(1.6, 2.8)
+const SIGNAL_YELLOW := 0.7
+## 빨간불에 누르면 적어도 이만큼은 다시 기다린다. 계속 눌러도 끝없이 늘지 않게 신호등마다 횟수를 정해 둔다.
+const SIGNAL_WAIT_AGAIN := 1.4
+const SIGNAL_WAIT_LIMIT := 2
+
+
+## 받을 수 있는 트로피 전부(진열장에 놓이는 순서)
+static func trophies() -> Array[Dictionary]:
+	var all: Array[Dictionary] = []
+	for village: String in MISSIONS:
+		for m: Dictionary in MISSIONS[village]:
+			if m.has("trophy"):
+				all.append({"id": m.trophy, "name": m.name})
+	return all
 
 
 static func of(village: String) -> Array:
