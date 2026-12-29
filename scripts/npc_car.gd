@@ -2,10 +2,13 @@ extends Node2D
 ## 안내자와 친구 자동차. 원점은 땅에 닿는 가운데. 그림은 보통 얼굴·기쁜 얼굴 두 칸, 놀람·졸림은 <이름>_mood에 두 칸.
 ## 달리면 바퀴가 구른다(<이름>_run). 아무도 놀아 주지 않으면 존다. 안내자를 누르면 방금 한 말을 다시 하고, 친구를 누르면 한마디 한다.
 
+signal tapped
+
 const Motion := preload("res://scripts/car_motion.gd")
 const FEET := -155.0                     # 그림 가운데에서 땅까지(렌더링 카메라 값)
 
 var moving := false
+var chatty := true                       # 누르면 스스로 한마디 한다. 산책길에서는 tapped를 받은 쪽이 말풍선으로 인사한다
 var _sprite := Sprite2D.new()
 var _time := randf() * 3.0
 var _happy := 0.0
@@ -41,6 +44,9 @@ func _ready() -> void:
 	for state in ["normal", "hover", "pressed", "focus", "hover_pressed"]:
 		touch.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 	touch.pressed.connect(func() -> void:
+		tapped.emit()
+		if not chatty:
+			return
 		cheer()
 		if _who == "guide":
 			Sound.repeat()
@@ -98,7 +104,7 @@ func mood() -> String:
 
 func cheer() -> void:
 	_happy = 1.1
-	Sound.car(kind(), "horn")
+	Sound.car(engine_kind(), "horn")
 	_hop(60.0)
 
 
@@ -108,9 +114,14 @@ func _hop(height: float) -> void:
 	jump.tween_property(self, "_lift", 0.0, 0.42).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BOUNCE)
 
 
-## 소리와 목소리를 고르는 이름: guide, bus, fire, police
+## 목소리를 고르는 이름: guide, bus, fire, police, baby
 func kind() -> String:
 	return _who.trim_prefix("friend_")
+
+
+## 자동차 소리를 고르는 이름. 아기 자동차는 작은 승용차 소리를 낸다
+func engine_kind() -> String:
+	return "basic" if _who == "friend_baby" else kind()
 
 
 func _facing() -> float:
@@ -122,10 +133,18 @@ func look_right() -> void:
 	_sprite.flip_h = true
 
 
+## 거리를 천천히 지나갈 때: 매 프레임 조금씩 옮긴다. 0이면 선다
+func stroll(step: float) -> void:
+	moving = step != 0.0
+	if moving:
+		_sprite.flip_h = step > 0.0
+		position.x += step
+
+
 ## x까지 달려간다. 가는 쪽을 본다(그림은 왼쪽 앞을 본다)
 func drive_to(x: float, seconds: float) -> Tween:
 	moving = true
-	Sound.car(kind(), "drive")
+	Sound.car(engine_kind(), "drive")
 	_sprite.flip_h = x > position.x
 	var tween := create_tween()
 	tween.tween_property(self, "position:x", x, seconds).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)

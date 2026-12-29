@@ -3,11 +3,15 @@ extends Node
 ## 값은 아래 함수로만 바꾼다. 바뀔 때마다 바로 저장하고 `changed`를 보낸다.
 
 signal changed
+signal card_earned(id: String)          # 업적 카드를 새로 받았다
 
 const World := preload("res://data/world_data.gd")
 const Missions := preload("res://data/mission_data.gd")
 const Cars := preload("res://data/car_data.gd")
 const Snacks := preload("res://data/snack_data.gd")
+const Streets := preload("res://data/street_data.gd")
+const Yards := preload("res://data/yard_data.gd")
+const Cards := preload("res://data/card_data.gd")
 const SaveStore := preload("res://scripts/save_store.gd")
 
 var coins := 0
@@ -28,6 +32,14 @@ var intro_done := false                  # 시작 의식을 마쳤는지
 var cleared: Array[String] = []          # 깬 미션("garage/tire" 꼴)
 var trophies: Array[String] = []         # 모은 트로피
 var to_celebrate := ""                   # 새로 열렸는데 월드맵에서 아직 축하하지 않은 마을
+
+var tally := {"pick": 0, "water": 0, "greet": 0}     # 산책길에서 한 작은 일의 수
+var chores_done: Array[String] = []      # 이번에 마친 작은 일("garage/0" 꼴). 미션을 하면 다시 생긴다
+var stories: Array[String] = []          # 도와준 사건(마을 id)
+var decor: Array[String] = []            # 산 마당 장식
+var yard := {}                           # 놓은 자리 번호 → 장식 id
+var cards: Array[String] = []            # 받은 업적 카드
+var cards_new: Array[String] = []        # 받았지만 아직 카드 화면에서 보지 않은 것
 
 var current_village := World.FIRST_VILLAGE   # 자동차가 서 있는 곳. 저장하지 않는다(켜면 늘 처음 마을에서 시작)
 
@@ -176,6 +188,7 @@ func clear_mission(village: String, mission: String) -> Dictionary:
 	if trophy != "" and trophy not in trophies:
 		reward.trophy = trophy
 		trophies.append(trophy)
+	refresh_streets(village)
 	var next := World.index_of(village) + 1
 	if next_mission(village).is_empty() and next < World.VILLAGES.size():
 		reward.opened = _open(World.VILLAGES[next].id)
@@ -206,6 +219,115 @@ func finale_waiting() -> bool:
 func see_finale() -> void:
 	finale_seen = true
 	_commit()
+
+
+# ---------------------------------------------------------------- 산책길과 마당, 업적 카드
+
+func chore_done(village: String, i: int) -> bool:
+	return "%s/%d" % [village, i] in chores_done
+
+
+## 작은 일 하나를 다 했다. 받은 코인 수를 돌려준다(이미 했으면 0)
+func finish_chore(village: String, i: int) -> int:
+	if chore_done(village, i):
+		return 0
+	var coins_won: int = Streets.CHORES[village][i].coins
+	chores_done.append("%s/%d" % [village, i])
+	coins += coins_won
+	_commit()
+	return coins_won
+
+
+## 줍기·물 주기·인사 하나
+func count_up(kind: String) -> void:
+	tally[kind] += 1
+	_commit()
+
+
+## 미션을 하면 그 마을과, 짝이 되는 마을의 산책길에 새 일이 생긴다. 저장은 부른 쪽이 한다.
+func refresh_streets(village: String) -> void:
+	chores_done.assign(chores_done.filter(func(id: String) -> bool: return id.get_slice("/", 0) not in Streets.REFRESH[village]))
+
+
+## 산책길에 할 일이 남았는지
+func street_waiting(village: String) -> bool:
+	return village not in stories or range(Streets.CHORES[village].size()).any(func(i: int) -> bool: return not chore_done(village, i))
+
+
+## 사건을 도와주었다. 처음이면 별 스티커를 받는다
+func finish_story(village: String) -> int:
+	if village in stories:
+		return 0
+	stories.append(village)
+	stickers += Streets.STORY_STICKERS
+	_commit()
+	return Streets.STORY_STICKERS
+
+
+## 마당 장식을 사서 spot 자리에 놓는다. 그 자리에 있던 것은 상자로 돌아간다
+func buy_decor(id: String, spot: int) -> bool:
+	var want := Yards.find(id)
+	if want.is_empty() or id in decor or coins < want.price:
+		return false
+	coins -= want.price
+	decor.append(id)
+	yard[spot] = id
+	_commit()
+	return true
+
+
+## 가진 장식을 옮긴다. 그 자리에 다른 것이 있으면 서로 바꾼다
+func place_decor(id: String, spot: int) -> void:
+	if id not in decor or spot < 0 or spot >= Yards.SPOTS.size():
+		return
+	var old: Variant = yard.find_key(id)
+	var there: String = yard.get(spot, "")
+	yard[spot] = id
+	if old != null and old != spot:
+		if there != "":
+			yard[old] = there
+		else:
+			yard.erase(old)
+	_commit()
+
+
+func card_progress(card: Dictionary) -> int:
+	var n := 0
+	match card.count:
+		"cars":
+			n = garage.size()
+		"items":
+			n = items.size()
+		"snacks":
+			n = snacks.size()
+		"stories":
+			n = stories.size()
+		"decor":
+			n = decor.size()
+		"villages":
+			n = World.VILLAGES.filter(func(v: Dictionary) -> bool: return is_village_done(v.id)).size()
+		"pick", "water", "greet":
+			n = tally[card.count]
+		_:
+			n = Missions.of(card.count).filter(func(m: Dictionary) -> bool: return is_cleared(card.count, m.id)).size()
+	return mini(n, card.goal)
+
+
+## 새로 채운 카드를 받는다. 받은 것의 id들을 돌려준다
+func _earn_cards() -> Array[String]:
+	var fresh: Array[String] = []
+	for c in Cards.CARDS:
+		if c.id not in cards and card_progress(c) >= c.goal:
+			fresh.append(c.id)
+	cards.append_array(fresh)
+	cards_new.append_array(fresh)
+	return fresh
+
+
+func see_cards() -> void:
+	if not cards_new.is_empty():
+		cards_new.clear()
+		_commit()
 
 
 ## 지금 놀 수 있는 가장 먼 마을(잠긴 마을 안내에 쓴다)
@@ -253,9 +375,45 @@ func load_game() -> void:
 		for t in Missions.trophies():
 			if t.id in cups:
 				trophies.append(t.id)
+	_load_street(data)
 	var fresh: Variant = data.get("to_celebrate")
 	to_celebrate = fresh if fresh is String and is_unlocked(fresh) else ""
+	_earn_cards()                        # 카드가 없던 때의 저장: 이미 한 만큼은 조용히 받아 둔다
 	changed.emit()
+
+
+func _load_street(data: Dictionary) -> void:
+	tally = {"pick": 0, "water": 0, "greet": 0}
+	var counted: Variant = data.get("tally")
+	if counted is Dictionary:
+		for kind: String in tally:
+			tally[kind] = _count(counted.get(kind))
+	chores_done = []
+	stories = []
+	for village: String in Streets.CHORES:
+		if data.get("stories") is Array and village in data.stories:
+			stories.append(village)
+		for i: int in Streets.CHORES[village].size():
+			if data.get("chores_done") is Array and "%s/%d" % [village, i] in data.chores_done:
+				chores_done.append("%s/%d" % [village, i])
+	decor = []
+	yard = {}
+	for d in Yards.DECOR:
+		if data.get("decor") is Array and d.id in data.decor:
+			decor.append(d.id)
+	var placed: Variant = data.get("yard")
+	if placed is Dictionary:
+		for spot in Yards.SPOTS.size():
+			var id: Variant = placed.get(str(spot))
+			if id is String and id in decor and not yard.values().has(id):
+				yard[spot] = id
+	cards = []
+	cards_new = []
+	for c in Cards.CARDS:
+		if data.get("cards") is Array and c.id in data.cards:
+			cards.append(c.id)
+			if data.get("cards_new") is Array and c.id in data.cards_new:
+				cards_new.append(c.id)
 
 
 func _load_cars(data: Dictionary) -> void:
@@ -288,11 +446,15 @@ func _load_cars(data: Dictionary) -> void:
 
 
 func _commit() -> void:
+	var fresh := _earn_cards()
 	SaveStore.write(JSON.stringify({
 		"version": 1, "coins": coins, "stickers": stickers, "unlocked": unlocked, "car_color": car_color,
 		"intro_done": intro_done, "cleared": cleared, "trophies": trophies, "garage": garage, "car": car, "items": items, "snacks": snacks, "finale_seen": finale_seen,
+		"tally": tally, "chores_done": chores_done, "stories": stories, "decor": decor, "yard": yard, "cards": cards, "cards_new": cards_new,
 		"to_celebrate": to_celebrate}))
 	changed.emit()
+	for id in fresh:
+		card_earned.emit(id)
 
 
 static func _count(value: Variant) -> int:

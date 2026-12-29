@@ -2,9 +2,11 @@ extends Control
 ## 화면 위 표시: 뒤로 가기, 코인, 별 스티커, 소리 끄기. 화면 크기에 맞추는 일은 main.gd가 한다.
 
 signal back_pressed
+signal cards_opened                      # 업적 카드를 본다
 signal parents_opened                    # 톱니바퀴를 꾹 눌렀다
 
 const World := preload("res://data/world_data.gd")
+const BigButton := preload("res://scripts/big_button.gd")
 const SOUND_ON := preload("res://assets/sprites/icon_sound_on.svg")
 const HoldButton := preload("res://scripts/hold_button.gd")
 const SOUND_OFF := preload("res://assets/sprites/icon_sound_off.svg")
@@ -16,6 +18,7 @@ const SOUND_OFF := preload("res://assets/sprites/icon_sound_off.svg")
 
 
 var parents := HoldButton.new()          # 부모님 설정. 월드맵에만 있고 꾹 눌러야 열린다
+var cards := BigButton.new()             # 업적 카드. 월드맵, 마을, 산책길에 있다
 var _coins_flying := 0                   # HUD로 날아오는 중이라 아직 숫자에 넣지 않은 것
 var _stickers_flying := 0
 
@@ -34,6 +37,15 @@ func _ready() -> void:
 	parents.offset_bottom = 139.0
 	parents.held.connect(func() -> void: parents_opened.emit())
 	add_child(parents)
+	cards.picture = preload("res://assets/sprites/icon_cards.svg")
+	cards.color = Color("ffb84d")
+	cards.size = Vector2(130, 130)
+	cards.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	cards.pressed.connect(func() -> void: cards_opened.emit())
+	cards.draw.connect(func() -> void:       # 새로 받은 카드가 있으면 별이 붙는다
+		if not GameState.cards_new.is_empty():
+			cards.draw_texture_rect(preload("res://assets/sprites/star.svg"), Rect2(82, -14, 64, 64), false))
+	add_child(cards)
 	GameState.changed.connect(_refresh)
 	_refresh()
 
@@ -48,6 +60,20 @@ func set_back_visible(on: bool) -> void:
 
 func set_parents_visible(on: bool) -> void:
 	parents.visible = on
+
+
+## 톱니바퀴가 있는 월드맵에서는 그 왼쪽에 놓는다
+func set_cards_visible(on: bool, beside_gear: bool) -> void:
+	cards.visible = on
+	var right := -320.0 if beside_gear else -190.0
+	cards.offset_left = right - 130.0
+	cards.offset_right = right
+	cards.offset_top = 24.0
+	cards.offset_bottom = 154.0
+
+
+func cards_target() -> Vector2:
+	return cards.get_global_rect().get_center()
 
 
 ## 날아온 코인이 닿을 곳(화면 좌표)
@@ -78,4 +104,5 @@ func landed(sticker: bool) -> void:
 func _refresh() -> void:
 	coin_label.text = str(GameState.coins - _coins_flying)
 	sticker_label.text = str(GameState.stickers - _stickers_flying)
+	cards.queue_redraw()
 	sound.picture = SOUND_OFF if Sound.muted else SOUND_ON

@@ -49,6 +49,8 @@ const KINDS: Array[Dictionary] = [
 const PLAIN := {"color": World.DEFAULT_CAR_COLOR, "sticker": "none", "wheel": "basic"}
 const MORE_COLORS := {"orange": Color("ff9f45"), "mint": Color("5fdcc4"), "white": Color("f4f2ee")}
 
+## 내 차고에서 들어가는 마당 꾸미기
+const YARD := {"id": "yard", "script": "res://scripts/yard.gd"}
 const PLACES: Array[Dictionary] = [
 	{"id": "shop", "name": "자동차 상점", "guide": "새 자동차를 사 봐요!", "picture": "icon_shop.svg", "script": "res://scripts/car_shop.gd"},
 	{"id": "dress", "name": "꾸미기", "guide": "자동차를 꾸며 봐요!", "picture": "icon_paint.svg", "script": "res://scripts/dress_shop.gd"},

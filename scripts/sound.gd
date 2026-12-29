@@ -195,6 +195,11 @@ func speak(words: String) -> void:
 	_speaker.play()
 
 
+## 이 문장을 말하는 데 걸리는 시간(초). 이야기의 다음 말을 언제 할지 정한다
+func length_of(words: String) -> float:
+	return (load("res://assets/voice/%s.ogg" % _lines[words]) as AudioStream).get_length() if _lines.has(words) else 1.0
+
+
 ## 방금 한 말을 다시 한다
 func repeat() -> void:
 	if spoken != "":

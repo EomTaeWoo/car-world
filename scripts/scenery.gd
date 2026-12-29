@@ -2,6 +2,7 @@ extends Node2D
 ## 살아 있는 배경: 하늘과 흐르는 구름, 나는 새, 거리 그림, 그 앞에 날리는 꽃잎과 창문 불빛.
 ## 원점은 1920x1080 화면의 왼쪽 위. 자리는 모두 시간에서 계산해, 개수가 늘거나 쌓이지 않는다.
 
+const Streets := preload("res://data/street_data.gd")
 const Data := preload("res://data/scenery_data.gd")
 const CLOUD := preload("res://assets/sprites/cloud.webp")
 const BIRD := preload("res://assets/sprites/bird.webp")
@@ -9,7 +10,10 @@ const STAR := preload("res://assets/sprites/star.svg")
 const VIEW := Rect2(-320, -180, 2560, 1440)      # 넓은 폰 화면까지 덮는 그림 크기
 const HORIZON := 560.0
 
+static var pretend := ""                 # 테스트가 계절을 정할 때
+
 var place := "plain"
+var art := "street"
 var _time := randf() * 20.0
 var _spec: Dictionary
 var _back := Node2D.new()
@@ -20,9 +24,13 @@ var _sky := GradientTexture2D.new()
 
 
 ## picture가 false면 하늘만(경주 트랙처럼 앞 그림이 따로 있을 때)
-func _init(where: String, picture := true) -> void:
+func _init(where: String, picture := true, view := "street") -> void:
 	place = where
-	_spec = Data.PLACES[where]
+	art = view
+	_spec = Data.PLACES[where].duplicate()
+	var now: Dictionary = Data.SEASONS[season()]
+	if _spec.get("drift", [""])[0] == "petal" and now.has("drift"):
+		_spec.drift = now.drift
 	_sky.gradient = _shade(Color(_spec.sky[0]), Color(_spec.sky[1]))
 	_sky.width = 4
 	_sky.height = 128
@@ -31,9 +39,17 @@ func _init(where: String, picture := true) -> void:
 	add_child(_back)
 	if picture:
 		var street := Sprite2D.new()
-		street.texture = load("res://assets/sprites/street_%s.webp" % where)
+		street.texture = load("res://assets/sprites/%s_%s.webp" % [art, where])
 		street.position = Vector2(960, 540)
 		add_child(street)
+		for p: Array in Streets.PROPS[art].get(where, []):       # 벤치, 화분 같은 생활 소품
+			var prop := Sprite2D.new()
+			prop.texture = Streets.thing(p[0])
+			prop.scale = Vector2.ONE * p[3] / prop.texture.get_width()
+			prop.position = Vector2(p[1], p[2] - prop.texture.get_height() * prop.scale.y / 2.0)
+			if where in ["cinema", "night"]:
+				prop.modulate = Color(0.62, 0.62, 0.85)
+			add_child(prop)
 	_glow.gradient = _shade(Color.WHITE, Color(1, 1, 1, 0))
 	_glow.fill = GradientTexture2D.FILL_RADIAL
 	_glow.fill_from = Vector2(0.5, 0.5)
@@ -47,9 +63,18 @@ func _init(where: String, picture := true) -> void:
 	add_child(_lights)
 
 
+## 지금 계절. 봄은 꽃잎, 여름은 초록 잎, 가을은 단풍, 겨울은 눈이 날린다
+static func season() -> String:
+	return pretend if pretend != "" else ["winter", "spring", "summer", "autumn"][Time.get_datetime_dict_from_system().month % 12 / 3]
+
+
+func _my_lights() -> Array:
+	return Data.LANE_LIGHTS[Data.PLACES[place].has("stars")] if art == "lane" else Data.LIGHTS.get(place, [])
+
+
 ## 움직이는 그림의 수
 func count() -> int:
-	return _spec.get("clouds", 0) + _spec.get("birds", 0) + _spec.get("stars", 0) + _spec.get("drift", ["", 0])[1] + Data.LIGHTS.get(place, []).size()
+	return _spec.get("clouds", 0) + _spec.get("birds", 0) + _spec.get("stars", 0) + _spec.get("drift", ["", 0])[1] + _my_lights().size()
 
 
 func _process(delta: float) -> void:
@@ -95,6 +120,9 @@ func _draw_front() -> void:
 			_front.draw_texture_rect(_glow, Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), false, Color(color, 0.5 + 0.45 * sin(_time * 2.2 + i * 1.9)))
 			continue
 		var at := Vector2(fposmod(i * 283.0, 2300.0) - 300.0 + t * 520.0 + sin(_time * 1.4 + i) * 40.0, -60.0 + t * 1080.0)
+		if kind == "snow":
+			_front.draw_circle(at, 6.0 + i % 3 * 3.0, Color(color, 0.85 * minf(1.0, (1.0 - t) * 6.0)))
+			continue
 		var flip := cos(_time * (2.0 + i % 3) + i)       # 팔랑팔랑 뒤집힌다
 		_front.draw_set_transform(at, _time * 0.8 + i, Vector2(1.0, 0.25 + 0.75 * absf(flip)))
 		color.a = 0.95 * minf(1.0, (1.0 - t) * 6.0)
@@ -107,7 +135,7 @@ func _draw_front() -> void:
 
 
 func _draw_lights() -> void:
-	var lights: Array = Data.LIGHTS.get(place, [])
+	var lights := _my_lights()
 	for i in lights.size():
 		var r: float = lights[i][2] * (1.0 + 0.06 * sin(_time * 2.0 + i * 1.3))
 		var color := Color(lights[i][3])

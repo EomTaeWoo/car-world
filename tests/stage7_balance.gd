@@ -4,6 +4,8 @@ extends "res://tests/flow_helper.gd"
 
 const Cars := preload("res://data/car_data.gd")
 const Snacks := preload("res://data/snack_data.gd")
+const Streets := preload("res://data/street_data.gd")
+const Yards := preload("res://data/yard_data.gd")
 const TIMES := 200                       # 아무거나 사는 아이는 이만큼 되풀이해 본다
 const KIDS := {
 	"cheap": "싼 자동차부터",
@@ -12,6 +14,7 @@ const KIDS := {
 	"random": "아무거나",
 }
 
+var _chores := false                     # 미션을 할 때마다 산책길의 일도 하는지
 var _repeats := 0                        # 이미 깬 미션을 다시 한 횟수
 var _turn := 0
 
@@ -21,10 +24,13 @@ func _ready() -> void:
 	SaveStore.key = "test-stage7"
 	seed(7)
 	var total := _total(goods())
-	print("수치: 처음 %d코인, 반복 %d코인, 모두 %d개 %d코인(자동차 %d, 꾸미기 %d, 간식 %d)" % [Data.FIRST_COINS, Data.AGAIN_COINS, goods().size(), total,
-		_total(goods("car")), _total(goods("color") + goods("sticker") + goods("wheel")), _total(goods("snack"))])
-	for kid: String in KIDS:
-		play(kid)
+	print("수치: 처음 %d코인, 반복 %d코인, 모두 %d개 %d코인(자동차 %d, 꾸미기 %d, 간식 %d, 마당 %d)" % [Data.FIRST_COINS, Data.AGAIN_COINS, goods().size(), total,
+		_total(goods("car")), _total(goods("color") + goods("sticker") + goods("wheel")), _total(goods("snack")), _total(goods("decor"))])
+	for chores: bool in [false, true]:
+		_chores = chores
+		print("— 산책길의 일을 %s" % ("하는 아이" if chores else "하지 않는 아이"))
+		for kid: String in KIDS:
+			play(kid)
 	SaveStore.write("")
 	print("결과: %s" % ("PASS" if failed == 0 else "FAIL %d" % failed))
 	get_tree().quit(1 if failed else 0)
@@ -39,10 +45,10 @@ func play(kid: String) -> void:
 		_range(get_all.call("cars")), _range(get_all.call("snacks")), _range(get_all.call("items")), _range(get_all.call("lap_repeats")),
 		_range(get_all.call("repeats")), _range(get_all.call("longest"))])
 	check(laps.all(func(r: Dictionary) -> bool: return r.finale), "%s: 한 바퀴를 돌면 마을 5개 축하를 본다" % KIDS[kid])
-	check(laps.all(func(r: Dictionary) -> bool: return r.cars in [1, 2] and r.snacks >= 1), "%s: 첫 바퀴에 자동차 1~2대와 간식을 산다" % KIDS[kid])
+	check(laps.all(func(r: Dictionary) -> bool: return r.cars in ([1, 2, 3] if _chores else [1, 2]) and r.snacks >= 1), "%s: 첫 바퀴에 자동차 1~3대와 간식을 산다" % KIDS[kid])
 	if kid in ["cheap", "best"]:
 		check(laps[0].lap_repeats == 0, "%s: 되풀이하지 않고도 한 바퀴를 돈다" % KIDS[kid])
-	check(laps.all(func(r: Dictionary) -> bool: return r.repeats >= 24 and r.repeats <= 80), "%s: 모두 모으려면 미션 8종을 3~10번씩 더 한다" % KIDS[kid])
+	check(laps.all(func(r: Dictionary) -> bool: return r.repeats >= (12 if _chores else 24) and r.repeats <= (45 if _chores else 80)), "%s: 모두 모으려면 미션 8종을 %s번씩 더 한다" % [KIDS[kid], "2~6" if _chores else "3~10"])
 	check(laps.all(func(r: Dictionary) -> bool: return r.longest <= 12), "%s: 물건 하나를 사려고 12번 넘게 되풀이하지 않는다" % KIDS[kid])
 
 
@@ -80,12 +86,25 @@ func one(kid: String) -> Dictionary:
 func missions(village: String) -> void:
 	for m: Dictionary in Data.of(village):
 		GameState.clear_mission(village, m.id)
+		stroll(village)
 
 
 func again() -> void:
-	GameState.clear_mission.callv(GameState.cleared[_turn % GameState.cleared.size()].split("/"))
+	var what := GameState.cleared[_turn % GameState.cleared.size()].split("/")
+	GameState.clear_mission.callv(what)
+	stroll(what[0])
 	_turn += 1
 	_repeats += 1
+
+
+## 새로 생긴 작은 일을 모두 한다(열린 마을에서)
+func stroll(village: String) -> void:
+	if not _chores:
+		return
+	for where: String in Streets.REFRESH[village]:
+		if GameState.is_unlocked(where):
+			for i: int in Streets.CHORES[where].size():
+				GameState.finish_chore(where, i)
 
 
 ## 튜닝마을에서 살 수 있는 만큼 산다
@@ -108,6 +127,9 @@ func goods(only := "") -> Array[Dictionary]:
 	for s in Snacks.SNACKS:
 		if not GameState.snacks.has(s.id):
 			left.append({"kind": "snack", "id": s.id, "price": s.price})
+	for d in Yards.DECOR:
+		if d.id not in GameState.decor:
+			left.append({"kind": "decor", "id": d.id, "price": d.price})
 	return left.filter(func(g: Dictionary) -> bool: return only in ["", g.kind])
 
 
@@ -125,6 +147,8 @@ func buy(can: Array, kid: String) -> bool:
 	match g.kind:
 		"car":
 			return GameState.buy_car(g.id).ok
+		"decor":
+			return GameState.buy_decor(g.id, 0)
 		"snack":
 			return GameState.eat_snack(g.id).ok
 	return GameState.buy_item(g.kind, g.id)
@@ -137,7 +161,7 @@ static func _wish(g: Dictionary, kid: String) -> float:
 			return (100.0 if g.kind == "car" else 0.0) - g.price
 		"best":
 			return (100.0 if g.kind == "car" else 0.0) + g.price
-	return (0.0 if g.kind in ["car", "snack"] else 100.0) - g.price
+	return (0.0 if g.kind in ["car", "snack", "decor"] else 100.0) - g.price
 
 
 static func _total(list: Array) -> int:

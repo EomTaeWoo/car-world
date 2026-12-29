@@ -1,7 +1,8 @@
 extends Node2D
-## 마을 화면: 거리 풍경, 내 자동차, 안내자. 놀 곳은 큰 그림 카드로 고른다.
+## 마을 화면: 거리 풍경, 내 자동차, 안내자, 돌아다니는 친구들. 놀 곳은 큰 그림 카드로 고르고, 맨 오른쪽 초록 카드는 산책길이다.
 
 signal mission_chosen(id: String)
+signal street_chosen                     # 산책길로 간다
 
 const World := preload("res://data/world_data.gd")
 const Missions := preload("res://data/mission_data.gd")
@@ -12,12 +13,15 @@ const NpcCar := preload("res://scripts/npc_car.gd")
 const PictureBubble := preload("res://scripts/picture_bubble.gd")
 const PictureButton := preload("res://scripts/picture_button.gd")
 const TrophyShelf := preload("res://scripts/trophy_shelf.gd")
+const Streets := preload("res://data/street_data.gd")
+const Strollers := preload("res://scripts/strollers.gd")
 const Scenery := preload("res://scripts/scenery.gd")
+const HEART := preload("res://assets/sprites/heart.svg")
 const STAR := preload("res://assets/sprites/star.svg")
 const GROUND := 965.0                     # 자동차 바퀴가 닿는 길의 높이
-const CARD := Vector2(300, 350)
-const CARD_GAP := 34.0
-const CARD_TOP := 620.0
+const CARD := Vector2(262, 262)           # 거리가 보이게 아래쪽에 낮게 놓는다
+const CARD_GAP := 22.0
+const CARD_TOP := 800.0
 
 var village: Dictionary = World.VILLAGES[0]
 var car := Car.new(true)
@@ -25,11 +29,15 @@ var guide := NpcCar.new("guide", Vector2(1670, GROUND), 0.95)
 var bubble := PictureBubble.new()
 var shelf_button: PictureButton           # 트로피를 주는 마을에만 있다
 var shelf: TrophyShelf
+var friends: Strollers
+var street_button: PictureButton
 var cards := {}                          # 미션 id → PictureButton
 
 
 func _ready() -> void:
 	add_child(Scenery.new(village.id))
+	friends = Strollers.new(_who_is_here(), 850.0, 0.54)
+	add_child(friends)
 	car.position = Vector2(-620, GROUND)
 	car.scale = Vector2(0.9, 0.9)
 	add_child(car)
@@ -43,7 +51,7 @@ func _ready() -> void:
 	elif village.id == "cinema":
 		missions = Snacks.PLACES
 		next = Snacks.PLACES[0 if GameState.snacks.is_empty() else 2]
-	var left := (World.SIZE.x - missions.size() * CARD.x - (missions.size() - 1) * CARD_GAP) / 2.0
+	var left := (World.SIZE.x - (missions.size() + 1) * CARD.x - missions.size() * CARD_GAP) / 2.0
 	for i in missions.size():
 		var m: Dictionary = missions[i]
 		var card := PictureButton.new(_picture(m.picture), Vector2(left + i * (CARD.x + CARD_GAP), CARD_TOP), CARD)
@@ -53,6 +61,13 @@ func _ready() -> void:
 		card.pressed.connect(func() -> void: mission_chosen.emit(m.id))
 		add_child(card)
 		cards[m.id] = card
+	street_button = PictureButton.new(load("res://assets/sprites/prop_tree.webp"), Vector2(left + missions.size() * (CARD.x + CARD_GAP), CARD_TOP), CARD)
+	street_button.caption = Streets.NAME
+	street_button.fill = Color("dff7c4")
+	street_button.badge = HEART if GameState.street_waiting(village.id) else null
+	street_button.pulse = street_button.badge != null and next.is_empty()
+	street_button.pressed.connect(func() -> void: street_chosen.emit())
+	add_child(street_button)
 	if not missions.is_empty():
 		cards[next.id if not next.is_empty() else missions[0].id].grab_focus()
 	add_child(bubble)
@@ -65,6 +80,15 @@ func _ready() -> void:
 	arrive.tween_callback(func() -> void:
 		Sound.play("arrive")
 		_guide(next))
+
+
+## 이 마을에 나와 있는 친구 둘. 아기 자동차는 엄마를 찾은 뒤에 놀러 다닌다
+func _who_is_here() -> Array:
+	var all: Array = Streets.FRIENDS.duplicate()
+	if "garage" in GameState.stories:
+		all.append("baby")
+	var first := World.index_of(village.id)
+	return [all[first % all.size()], all[(first + 1) % all.size()]]
 
 
 ## 내 자동차를 누르면 빵빵 하고 한마디 한다
@@ -98,7 +122,7 @@ static func _picture(file: String) -> Texture2D:
 
 
 ## 그림 위에 보이지 않는 누름 영역을 붙인다
-static func _add_touch(parent: Node, rect: Rect2, action: Callable) -> void:
+static func _add_touch(parent: Node, rect: Rect2, action: Callable) -> Button:
 	var touch := Button.new()
 	touch.flat = true
 	touch.focus_mode = Control.FOCUS_NONE
@@ -108,3 +132,4 @@ static func _add_touch(parent: Node, rect: Rect2, action: Callable) -> void:
 		touch.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 	touch.pressed.connect(action)
 	parent.add_child(touch)
+	return touch
