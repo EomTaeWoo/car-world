@@ -7,6 +7,7 @@ extends Node2D
 const World := preload("res://data/world_data.gd")
 const Cars := preload("res://data/car_data.gd")
 const Decor := preload("res://scripts/car_decor.gd")
+const Motion := preload("res://scripts/car_motion.gd")
 const PAINT := preload("res://scripts/car_paint.gdshader")
 const HAPPY_FRAME := 4
 const IDLE_FRAME := 0
@@ -28,6 +29,7 @@ var frames_seen := {}                    # 보여 준 그림 번호(테스트가
 var _sprite := Sprite2D.new()
 var _decor := Decor.new()
 var _model := ""
+var _motion := Motion.new()
 var _time := 0.0
 var _roll := 0.0
 var _happy := 0.0
@@ -57,6 +59,8 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	if big:
+		_motion.update(position, speed, delta)
 	_happy = maxf(0.0, _happy - delta)
 	_wow = maxf(0.0, _wow - delta)
 	var asleep := big and is_asleep()
@@ -69,7 +73,7 @@ func _process(delta: float) -> void:
 		squash = 1.0
 		_roll += speed * delta / (52.0 if big else 18.0)       # 바퀴 반지름(px)
 	_sprite.position.y = -bounce - _lift
-	_sprite.rotation = tilt
+	_sprite.rotation = tilt - _motion.lean
 	_sprite.scale.y = _sprite.scale.x * squash
 	if not big:
 		_sprite.frame = direction_frame(heading)
@@ -96,6 +100,7 @@ func _draw() -> void:
 		draw_set_transform(Vector2(0, -8 if big else -4), 0.0, Vector2(1.0, 0.2 if big else 0.5))
 		draw_circle(Vector2.ZERO, width * (1.0 - ring * 0.12) * fade, Color(0.25, 0.2, 0.1, 0.09))
 	draw_set_transform(Vector2.ZERO)
+	_motion.draw(self, position, 1.0, scale.x)
 	if mood() == "sleepy":
 		Idle.draw_zzz(self, Vector2(120, -270), _time)
 
@@ -108,11 +113,13 @@ static func direction_frame(direction: Vector2) -> int:
 
 ## 화면 밖에서 달려오거나 떠날 때
 func drive_to(x: float, seconds: float) -> Tween:
-	Sound.play("engine")
+	Sound.car(kind(), "drive")
 	speed = maxf(200.0, absf(x - position.x) / seconds)
 	var tween := create_tween()
 	tween.tween_property(self, "position:x", x, seconds).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tween.tween_callback(func() -> void: speed = 0.0)
+	tween.tween_callback(func() -> void:
+		speed = 0.0
+		Sound.car(kind(), "brake"))
 	return tween
 
 
@@ -146,7 +153,7 @@ func is_asleep() -> bool:
 ## 기뻐서 폴짝 뛰고 빵빵
 func cheer() -> void:
 	_happy = 0.9
-	Sound.play("horn")
+	Sound.car(kind(), "horn")
 	_hop(70.0 if big else 30.0)
 
 
@@ -156,6 +163,11 @@ func _hop(height: float) -> void:
 	_jump = create_tween()
 	_jump.tween_property(self, "_lift", height, 0.18).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
 	_jump.tween_property(self, "_lift", 0.0, 0.42).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BOUNCE)
+
+
+## 소리를 고르는 자동차 종류
+func kind() -> String:
+	return shown().car
 
 
 ## 지금 보이는 모습
@@ -182,22 +194,21 @@ func _repaint() -> void:
 
 
 ## 그림판을 바꿔 끼운다: map(16방향), big(달리기·기쁨), mood(놀람·졸림)
-func _show_sheet(kind: String) -> void:
-	if kind == _sheet:
+func _show_sheet(sheet: String) -> void:
+	if sheet == _sheet:
 		return
-	_sheet = kind
+	_sheet = sheet
 	_sprite.frame = 0
-	_sprite.texture = load("res://assets/sprites/%s_%s.webp" % [_file, kind])
-	(_sprite.material as ShaderMaterial).set_shader_parameter("mask", load("res://assets/sprites/%s_%s_mask.webp" % [_file, kind]))
-	_sprite.hframes = {"map": 4, "big": 3, "mood": 2}[kind]
-	_sprite.vframes = {"map": 4, "big": 2, "mood": 1}[kind]
+	_sprite.texture = load("res://assets/sprites/%s_%s.webp" % [_file, sheet])
+	(_sprite.material as ShaderMaterial).set_shader_parameter("mask", load("res://assets/sprites/%s_%s_mask.webp" % [_file, sheet]))
+	_sprite.hframes = {"map": 4, "big": 3, "mood": 2}[sheet]
+	_sprite.vframes = {"map": 4, "big": 2, "mood": 1}[sheet]
 
 
 func _load_model() -> void:
-	var kind := "big" if big else "map"
 	_file = "car" if _model == Cars.FIRST_CAR else _model
 	_sheet = ""
-	_show_sheet(kind)
+	_show_sheet("big" if big else "map")
 	var shape: Dictionary = Cars.SHAPES.data[_model]
 	var unit: float = _sprite.texture.get_width() / _sprite.hframes / (shape.view if big else shape.map_view)
 	_sprite.scale = Vector2.ONE * (BIG_UNIT if big else MAP_UNIT) / unit

@@ -36,6 +36,9 @@
 - 공부마을 미션 3종: 숫자 세기, 색깔과 모양, 표지판. 틀려도 벌칙 없이 다시 고르고, 표지판을 맞히면 뜻을 그림으로 보여 줍니다
 - 마을 5개를 모두 깨면 친구 자동차들이 폭죽과 함께 축하하고 모은 별 스티커를 세어 줍니다
 - 마을마다 다른 배경음악과 음성 안내. 말풍선에 나오는 문장은 모두 소리로도 들려주고, 안내자를 누르면 다시 말합니다
+- 자동차 소리: 시동, 출발, 엔진, 브레이크, 경적이 종류마다 다릅니다. 트럭과 버스는 낮고 묵직하게, 스포츠카는 높고 빠르게, 경찰차와 소방차는 사이렌까지 울립니다
+- 말하는 이마다 다른 목소리: 안내자 아저씨, 내 자동차, 친구 버스·소방차·경찰차. 자동차를 누르면 한마디 합니다
+- 살아 있는 배경: 흐르는 구름, 나는 새, 날리는 꽃잎, 깜박이는 불빛. 자동차는 출발하고 멈출 때 출렁이고 먼지를 일으킵니다
 - 자동차 표정: 기쁨, 놀람, 졸림. 20초 동안 가만히 두면 졸다가 화면을 누르면 깜짝 깹니다
 - 부모님 설정: 음악과 음성을 따로 끄고, 기록을 지우고 처음부터 다시 할 수 있습니다
 - 바다 위 섬 월드맵: 정비소마을 → 레이싱마을 → 튜닝마을 → 자동차극장 → 공부마을
@@ -64,7 +67,7 @@
 | 영상 건너뛰기 | 노란 버튼 누르기 | Enter |
 | 숫자 세기 | 그림을 하나씩 눌러 세고, 숫자 누르기 | 화살표와 Enter |
 | 색깔과 모양, 표지판 | 똑같은 그림 누르기 | 화살표와 Enter |
-| 빵빵 | 자동차 누르기 | |
+| 빵빵, 한마디 듣기 | 자동차 누르기 | |
 
 ## 실행
 
@@ -94,7 +97,7 @@ python3 -m http.server 8000 -d build/web         # http://localhost:8000 에서 
 실제 터치와 키 입력으로 끝까지 플레이해 보고 PASS/FAIL을 출력합니다. 하나라도 틀리면 종료 코드가 1입니다.
 
 ```sh
-for n in 0 1 2 3 4 5 6; do
+for n in 0 1 2 3 4 5 6 8; do
   godot --headless --fixed-fps 60 --path . res://tests/stage${n}_flow.tscn
 done
 godot --headless --path . res://tests/stage7_balance.tscn
@@ -110,6 +113,7 @@ godot --headless --path . res://tests/stage7_balance.tscn
 | `stage5_flow` | 숫자 세기, 색깔과 모양, 표지판, 마을 5개 축하 |
 | `stage6_flow` | 음악, 음성, 표정, 부모님 설정 |
 | `stage7_balance` | 코인 밸런스 시뮬레이션 |
+| `stage8_flow` | 자동차마다 다른 소리와 목소리, 움직이는 배경, 폭죽, 그리는 양의 상한 |
 
 `OUT_DIR=<폴더>`를 주고 화면이 있는 상태(`xvfb-run -a godot --rendering-driver opengl3 …`)로 돌리면 화면도 저장합니다.
 
@@ -139,13 +143,15 @@ python tools/art/build_3d.py all              # assets/sprites에 저장
 ## 소리 만들기
 
 - 배경음악은 `tools/audio/build_music.py`에 적은 가락을 합성한 것입니다. 고친 뒤 다시 실행하면 `assets/music/`에 저장됩니다.
-- 음성 문장은 `data/voice_lines.json`에 있고, `tools/audio/build_voice.py`가 `assets/voice/`에 만듭니다. 말풍선 문장을 바꾸거나 더하면 여기도 고쳐야 합니다(빠지면 테스트가 알려 줍니다).
+- 자동차 소리는 `tools/audio/build_cars.py`가 실제 엔진 녹음(아래 크레딧)과 합성음으로 `assets/cars/`에 만듭니다.
+- 음성 문장과 말하는 이는 `data/voice_lines.json`에 있고, `tools/audio/build_voice.py`가 `assets/voice/`에 만듭니다. 말풍선 문장을 바꾸거나 더하면 여기도 고쳐야 합니다(빠지면 테스트가 알려 줍니다).
 - **가족 목소리로 바꾸기**: [음성 문장 목록](docs/04-voice-lines.md)을 보고 녹음해, 같은 이름의 `.ogg`로 덮어쓰면 됩니다.
 
 ## 크레딧
 
 - 글꼴: [Pretendard](https://github.com/orioncactus/pretendard) SemiBold, SIL Open Font License 1.1 ([전문](assets/fonts/Pretendard-LICENSE.txt))
 - 그림: 이 저장소에서 직접 제작 (`tools/art/build_3d.py`, `assets/sprites/*.svg`)
-- 효과음: 이 저장소에서 직접 합성 (`data/sound_data.gd`)
+- 자동차 엔진과 브레이크: [Kenney, Starter Kit Racing](https://github.com/KenneyNL/Starter-Kit-Racing)의 녹음(CC0)을 자동차마다 다르게 손본 것입니다. 경적, 사이렌, 문 닫는 소리는 직접 합성했습니다(`tools/audio/build_cars.py`)
+- 그 밖의 효과음: 이 저장소에서 직접 합성 (`data/sound_data.gd`)
 - 배경음악: 이 저장소에서 직접 작곡하고 합성 (`tools/audio/build_music.py`)
 - 음성 안내: 사람이 녹음한 것이 아니라 [Supertonic 3](https://github.com/supertone-inc/supertonic)(Supertone Inc., 모델 라이선스 OpenRAIL-M)로 만든 합성음입니다. 모델은 이 저장소에 넣지 않았습니다

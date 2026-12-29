@@ -8,6 +8,7 @@ const World := preload("res://data/world_data.gd")
 const Car := preload("res://scripts/car.gd")
 const NpcCar := preload("res://scripts/npc_car.gd")
 const PictureButton := preload("res://scripts/picture_button.gd")
+const Scenery := preload("res://scripts/scenery.gd")
 const Burst := preload("res://scripts/burst.gd")
 const FONT := preload("res://assets/fonts/Pretendard-SemiBold.otf")
 const STAR := preload("res://assets/sprites/star.svg")
@@ -28,10 +29,7 @@ var _paper := Node2D.new()
 
 func _ready() -> void:
 	GameState.see_finale()
-	var street := Sprite2D.new()
-	street.texture = preload("res://assets/sprites/street_plain.webp")
-	street.position = World.SIZE / 2.0
-	add_child(street)
+	add_child(Scenery.new("plain"))
 	for v in World.VILLAGES:
 		_villages.append(load("res://assets/sprites/village_%s.webp" % v.id))
 	_paper.draw.connect(_draw_paper)

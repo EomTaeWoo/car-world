@@ -75,6 +75,7 @@ func _buy() -> void:
 	await wait(1.1)
 	Sound.play("success")
 	Burst.fire(self, STAND - Vector2(0, 260), 40)
+	Sound.car(chosen, "start")
 	car.cheer()
 	await wait(0.8)
 	var drop := create_tween()
@@ -86,6 +87,7 @@ func _buy() -> void:
 	park.tween_property(car, "position", STAND - Vector2(0, 62), 0.7)
 	await park.finished
 	car.speed = 0.0
+	Sound.car("", "door")
 	car.cheer()
 	say(HOME, "내 차고에 들어왔어요!")
 	await wait(2.2)

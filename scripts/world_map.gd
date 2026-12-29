@@ -8,6 +8,7 @@ const VillageIcon := preload("res://scripts/village_icon.gd")
 const PictureBubble := preload("res://scripts/picture_bubble.gd")
 const Burst := preload("res://scripts/burst.gd")
 const LOCK := preload("res://assets/sprites/lock.svg")
+const MapSky := preload("res://scripts/map_sky.gd")
 const Car := preload("res://scripts/car.gd")
 
 var travelling := false
@@ -40,6 +41,7 @@ func _ready() -> void:
 			icon.set_focus_neighbor(side, icon.get_path_to(after))
 	car.position = World.stop(GameState.current_village)
 	add_child(car)
+	add_child(MapSky.new())
 	add_child(bubble)
 	icons[GameState.current_village].grab_focus()
 	if GameState.to_celebrate != "":
@@ -68,8 +70,7 @@ func choose(id: String) -> void:
 	Sound.play("tap")
 	travelling = true
 	if id != GameState.current_village:
-		Sound.play("engine")
-	if id != GameState.current_village:
+		Sound.car(car.kind(), "drive")
 		_route = World.route(GameState.current_village, id)
 		var length := _route.get_baked_length()
 		var time := maxf(World.CAR_MIN_TIME, length / World.CAR_SPEED)
@@ -78,6 +79,7 @@ func choose(id: String) -> void:
 		tween.tween_method(_place, 0.0, length, time).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 		await tween.finished
 		car.speed = 0.0
+		Sound.car(car.kind(), "brake")
 	GameState.current_village = id
 	car.heading = Vector2.DOWN           # 도착하면 이쪽을 보고 웃는다
 	car.cheer()
@@ -120,6 +122,7 @@ static func _picture(id: String) -> Texture2D:
 
 
 func _place(offset: float) -> void:
+	Sound.engine(car.kind(), 0.45)
 	car.position = _route.sample_baked(offset)
 	var ahead := minf(offset + 24.0, _route.get_baked_length())
 	var direction := _route.sample_baked(ahead) - _route.sample_baked(ahead - 24.0)

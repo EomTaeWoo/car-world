@@ -93,6 +93,7 @@ func _full() -> void:
 	bubble.dismiss()
 	level = 1.0
 	Sound.play("fit")
+	Sound.car("basic", "start")
 	_car.cheer()
 	Burst.fire(self, _car.position + Vector2(0, -300), 18, 650.0)
 	await wait(1.0)

@@ -1,6 +1,7 @@
 extends Node
 ## 소리(autoload `Sound`): 효과음 play("이름"), 배경음악 music("마을"), 음성 안내 speak("문장"), 소리 끄기.
-## 효과음은 data/sound_data.gd의 음을 켤 때 합성하고, 음악과 음성은 tools/audio가 만든 파일을 쓴다.
+## 자동차 소리 car("truck", "horn"), 달리는 동안 이어지는 엔진음 engine("truck", 0~1), 친구의 한마디 chat("bus").
+## 효과음은 data/sound_data.gd의 음을 켤 때 합성하고, 음악·음성·자동차 소리는 tools/audio가 만든 파일을 쓴다.
 ## 소리 설정(모두·음악·음성)은 게임 기록과 따로 저장한다.
 
 signal muted_changed
@@ -11,7 +12,14 @@ const SaveStore := preload("res://scripts/save_store.gd")
 const SETTINGS := "car-world.settings"
 const RATE := 22050
 const VOICES := 8
-const MUSIC_DB := -9.0
+const CAR_VOICES := 4                    # 자동차 소리는 따로 두어, 여럿이 한꺼번에 울려도 시끄럽지 않게 한다
+const SFX_DB := -7.0                     # 여러 소리가 겹쳐도 찢어지지 않게 저마다 여유를 둔다
+const SPEAK_DB := -4.0
+const CAR_DB := -7.0
+const CROWD_TIME := 0.12                 # 이 시간 안에 시작하는 자동차 소리는 CROWD개까지만
+const CROWD := 2
+const ENGINE_DB := -11.0
+const MUSIC_DB := -11.0
 const DUCK_DB := -10.0                   # 말하는 동안 음악을 이만큼 줄인다
 const FADE := 0.8                        # 음악이 바뀔 때 겹치는 시간(초)
 const SILENT_DB := -50.0
@@ -25,6 +33,15 @@ var spoken := ""                         # 마지막으로 말한 문장
 var unspoken: Array[String] = []         # 녹음이 없는 문장(테스트가 본다)
 
 var _streams := {}
+var _car_streams := {}                   # "truck_horn" → 소리. 한 번 부른 것은 갖고 있는다
+var _car_voices: Array[AudioStreamPlayer] = []
+var _car_next := 0
+var _car_times: Array[float] = []
+var _engine := AudioStreamPlayer.new()
+var _engine_left := 0.0                  # engine()을 더 부르지 않으면 잦아든다
+var _clock := 0.0
+var _chats := {}                         # 누구 → 한마디 파일들
+var _chat_turn := {}
 var _voices: Array[AudioStreamPlayer] = []
 var _next := 0
 var _lines := {}                         # 문장 → 파일 이름
@@ -38,11 +55,23 @@ func _ready() -> void:
 	for id: String in Data.SFX:
 		_streams[id] = _synth(Data.SFX[id])
 	for line: Dictionary in LINES.data:
-		_lines[line.text] = line.id
+		if line.get("chat", false):
+			_chats[line.who] = _chats.get(line.who, []) + [line.id]
+		else:
+			_lines[line.text] = line.id
 	for i in VOICES:
 		var voice := AudioStreamPlayer.new()
+		voice.volume_db = SFX_DB
 		add_child(voice)
 		_voices.append(voice)
+	for i in CAR_VOICES:
+		var voice := AudioStreamPlayer.new()
+		add_child(voice)
+		_car_voices.append(voice)
+	_engine.stream = load("res://assets/cars/loop.ogg")
+	_engine.volume_db = SILENT_DB
+	add_child(_engine)
+	_speaker.volume_db = SPEAK_DB
 	add_child(_speaker)
 	for i in 2:
 		var deck := AudioStreamPlayer.new()
@@ -53,6 +82,12 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	_clock += delta
+	_engine_left -= delta
+	if _engine_left <= 0.0 and _engine.playing:
+		_engine.volume_db = move_toward(_engine.volume_db, SILENT_DB, delta * 120.0)
+		if _engine.volume_db <= SILENT_DB:
+			_engine.stop()
 	_duck = move_toward(_duck, DUCK_DB if _speaker.playing else 0.0, delta * 40.0)
 	for i in _decks.size():
 		var deck := _decks[i]
@@ -80,6 +115,9 @@ func toggle_mute() -> void:
 	if muted:
 		for voice in _voices:
 			voice.stop()
+		for voice in _car_voices:
+			voice.stop()
+		_engine.stop()
 		_speaker.stop()
 	_apply()
 
@@ -163,6 +201,17 @@ func repeat() -> void:
 		speak(spoken)
 
 
+## 친구나 내 자동차가 한마디 한다(돌아가며 다른 말). 누가 말하는 중이면 끼어들지 않는다.
+func chat(who: String) -> bool:
+	if muted or not voice_on or _speaker.playing or not _chats.has(who):
+		return false
+	var turn: int = _chat_turn.get(who, 0)
+	_chat_turn[who] = turn + 1
+	_speaker.stream = load("res://assets/voice/%s.ogg" % _chats[who][turn % _chats[who].size()])
+	_speaker.play()
+	return true
+
+
 ## 화면이 바뀌면 하던 말을 멈추고 잊는다
 func hush() -> void:
 	_speaker.stop()
@@ -179,6 +228,38 @@ func play(id: String) -> void:
 	_next = (_next + 1) % _voices.size()
 	voice.stream = _streams[id]
 	voice.play()
+
+
+## 자동차 소리: drive(부릉 하고 출발), start(시동), brake, horn, door. 종류마다 다르다.
+func car(kind: String, what: String) -> void:
+	if muted:
+		return
+	counts[what] = counts.get(what, 0) + 1
+	var id := what if what == "door" else "%s_%s" % [kind, what]
+	_car_times = _car_times.filter(func(t: float) -> bool: return _clock - t < CROWD_TIME)
+	if _car_times.size() >= CROWD:
+		return
+	_car_times.append(_clock)
+	counts[id] = counts.get(id, 0) + 1
+	if not _car_streams.has(id):
+		_car_streams[id] = load("res://assets/cars/%s.ogg" % id)
+	var voice := _car_voices[_car_next]
+	_car_next = (_car_next + 1) % _car_voices.size()
+	voice.stream = _car_streams[id]
+	voice.volume_db = CAR_DB
+	voice.play()
+
+
+## 달리는 동안 매 프레임 부른다. strength(0~1)가 클수록 높고 크게 돈다.
+func engine(kind: String, strength: float) -> void:
+	if muted:
+		return
+	_engine_left = 0.1
+	_engine.pitch_scale = Data.ENGINE_TUNE.get(kind, 1.0) * lerpf(0.75, 1.5, strength)
+	var goal := ENGINE_DB + lerpf(-9.0, 0.0, strength) + _duck * 0.6
+	_engine.volume_db = lerpf(maxf(_engine.volume_db, -34.0), goal, 0.15)
+	if not _engine.playing:
+		_engine.play()
 
 
 ## 긴 소리(영상 음악)를 멈춘다

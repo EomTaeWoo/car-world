@@ -9,6 +9,7 @@ const Car := preload("res://scripts/car.gd")
 const NpcCar := preload("res://scripts/npc_car.gd")
 const PictureBubble := preload("res://scripts/picture_bubble.gd")
 const PictureButton := preload("res://scripts/picture_button.gd")
+const Scenery := preload("res://scripts/scenery.gd")
 const Burst := preload("res://scripts/burst.gd")
 const HOME := preload("res://assets/sprites/home.webp")
 const GROUND := 965.0
@@ -27,10 +28,7 @@ var home := Sprite2D.new()
 
 
 func _ready() -> void:
-	var street := Sprite2D.new()
-	street.texture = preload("res://assets/sprites/street_plain.webp")
-	street.position = World.SIZE / 2.0
-	add_child(street)
+	add_child(Scenery.new("plain"))
 	home.texture = HOME
 	home.position = Vector2(1180, -500)
 	home.hide()                          # 세로 화면에서는 위에서 기다리는 모습이 보인다
@@ -115,6 +113,7 @@ func _get_garage() -> void:
 	drop.tween_property(home, "position:y", 540.0, 0.7).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
 	await drop.finished
 	car.surprise()
+	Sound.car("", "door")
 	Sound.play("success")
 	Burst.fire(self, Vector2(1180, 420), 48)
 	car.drive_to(1180.0, 0.9)

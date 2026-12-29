@@ -12,6 +12,7 @@ const NpcCar := preload("res://scripts/npc_car.gd")
 const PictureBubble := preload("res://scripts/picture_bubble.gd")
 const PictureButton := preload("res://scripts/picture_button.gd")
 const TrophyShelf := preload("res://scripts/trophy_shelf.gd")
+const Scenery := preload("res://scripts/scenery.gd")
 const STAR := preload("res://assets/sprites/star.svg")
 const GROUND := 965.0                     # 자동차 바퀴가 닿는 길의 높이
 const CARD := Vector2(300, 350)
@@ -28,14 +29,11 @@ var cards := {}                          # 미션 id → PictureButton
 
 
 func _ready() -> void:
-	var street := Sprite2D.new()
-	street.texture = load("res://assets/sprites/street_%s.webp" % village.id)
-	street.position = World.SIZE / 2.0
-	add_child(street)
+	add_child(Scenery.new(village.id))
 	car.position = Vector2(-620, GROUND)
 	car.scale = Vector2(0.9, 0.9)
 	add_child(car)
-	_add_touch(car, Rect2(-210, -320, 420, 340), car.cheer)
+	_add_touch(car, Rect2(-210, -320, 420, 340), _tap_car)
 	add_child(guide)
 	var missions := Missions.of(village.id)
 	var next: Dictionary = GameState.next_mission(village.id)
@@ -67,6 +65,12 @@ func _ready() -> void:
 	arrive.tween_callback(func() -> void:
 		Sound.play("arrive")
 		_guide(next))
+
+
+## 내 자동차를 누르면 빵빵 하고 한마디 한다
+func _tap_car() -> void:
+	car.cheer()
+	Sound.chat("me")
 
 
 func _open_shelf() -> void:

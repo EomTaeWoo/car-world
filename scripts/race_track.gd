@@ -6,6 +6,7 @@ const TRACK := preload("res://assets/sprites/track.webp")
 const HILLS := preload("res://assets/sprites/track_hills.webp")
 const GATE := preload("res://assets/sprites/gate.webp")
 const PERIOD := 2400.0                   # 트랙 그림 한 장의 폭
+const Scenery := preload("res://scripts/scenery.gd")
 const HILL_DRIFT := 0.25                 # 먼 언덕은 천천히 흐른다
 const HOME_X := 620.0                    # 화면에서 내 자동차 자리
 const LANES: Array[float] = [752.0, 880.0, 1010.0]
@@ -27,6 +28,7 @@ var _marks := Node2D.new()               # 도로 위 결승선 무늬
 
 
 func _backdrop() -> void:
+	add_child(Scenery.new("race", false))
 	for i in 4:                          # 넓은 폰 화면도 다 덮는다
 		_hills.append(_strip(HILLS, 80.0))
 	for i in 4:
@@ -85,6 +87,8 @@ func scroll() -> void:
 	_gate.position = Vector2(screen_x(finish), 652)
 	_marks.position.x = screen_x(finish)
 	car.speed = velocity
+	if velocity > 30.0:
+		Sound.engine(car.kind(), clampf(velocity / 950.0, 0.0, 1.0))
 	queue_redraw()
 
 
