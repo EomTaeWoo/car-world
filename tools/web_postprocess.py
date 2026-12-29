@@ -7,6 +7,7 @@
 - 로딩 화면에 제목과 받은 비율을 보여 준다.
 - user:// 영구 저장(IndexedDB)을 끈다. 샌드박스 iframe 등 저장소가 막힌 곳에서도 시작되게.
 - 글꼴 라이선스 파일을 함께 넣는다.
+- 아이폰에서 소리가 나게 한다: 무음 스위치가 켜져 있어도 들리게 하고, 손을 뗄 때마다 멈춰 있는 소리를 다시 켠다.
 - 폰이 세로일 때 "가로로 돌려 주세요" 화면을 띄운다. 돌리면 사라지고, 회전을 잠근 사람은 버튼으로 넘긴다.
 
 사용법: godot --headless --path . --export-release "Web" build/web/index.html
@@ -71,6 +72,42 @@ SHIM = """<script>
 </script>
 """
 
+SOUND = """<script>
+(function () {
+  // 아이폰의 웹 소리는 벨소리로 다뤄져 무음 스위치에 함께 꺼진다. 동영상 같은 "재생"이라고 알려 준다(iOS 16.4 이상).
+  function playback() {
+    try { if (navigator.audioSession) { navigator.audioSession.type = 'playback'; } } catch (e) {}
+  }
+  playback();
+  // 엔진이 만드는 AudioContext를 붙잡아 둔다
+  const made = [];
+  ['AudioContext', 'webkitAudioContext'].forEach(function (name) {
+    const Real = window[name];
+    if (!Real) { return; }
+    window[name] = class extends Real {
+      constructor(...args) { super(...args); made.push(this); }
+    };
+  });
+  // 아이폰은 손가락을 뗀 순간(touchend)에만 소리를 켤 수 있고, 전화가 오거나 화면을 껐다 켜면 다시 멈춘다(interrupted).
+  // 그래서 누를 때마다 멈춰 있으면 다시 켠다. 게임 화면이 이벤트를 막아도 먼저 받도록 capture로 듣는다.
+  function wake() {
+    made.forEach(function (ctx) {
+      if (ctx.state === 'running' || ctx.state === 'closed') { return; }
+      playback();
+      const quiet = ctx.createBufferSource();
+      quiet.buffer = ctx.createBuffer(1, 1, 22050);
+      quiet.connect(ctx.destination);
+      quiet.start(0);
+      ctx.resume().catch(function () {});
+    });
+  }
+  ['touchend', 'pointerup', 'click', 'keydown'].forEach(function (type) {
+    window.addEventListener(type, wake, { capture: true, passive: true });
+  });
+})();
+</script>
+"""
+
 LOADING = """<style>
 #status{background:#47C8F2}
 #status-splash{display:none}
@@ -104,7 +141,7 @@ def main(out_dir: str) -> None:
         text = text.replace("</head>", LOADING + "</head>", 1)
         text = text.replace('<progress id="status-progress">',
                             '<div id="load-title">자동차 월드</div>\n\t\t\t<div id="load-text" role="status">불러오는 중</div>\n\t\t\t<progress id="status-progress">', 1)
-        text = text.replace('<script src="index.js"></script>', SHIM + '<script src="index.js"></script>', 1)
+        text = text.replace('<script src="index.js"></script>', SOUND + SHIM + '<script src="index.js"></script>', 1)
     if "rotate-hint" not in text:
         text = text.replace("</head>", ROTATE + "</head>", 1)
         text = text.replace("<body>", '<body>\n\t\t<div id="rotate-hint"><i></i>폰을 가로로 돌려 주세요<button type="button" onclick="this.parentNode.remove()">세로로 그냥 할게요</button></div>', 1)
