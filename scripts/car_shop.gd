@@ -3,7 +3,7 @@ extends "res://scripts/shop_room.gd"
 
 const HOME := preload("res://assets/sprites/home.webp")
 const CARD := Vector2(342, 400)
-const HOME_AT := Vector2(490, 590)
+const HOME_AT := Vector2(400, 700)       # 차고 바닥 가운데
 
 var chosen := ""
 var home := Sprite2D.new()
@@ -11,7 +11,8 @@ var home := Sprite2D.new()
 
 func _behind_car() -> void:
 	home.texture = HOME
-	home.scale = Vector2(0.66, 0.66)
+	home.offset = Vector2(0, -204)
+	home.scale = Vector2(0.86, 0.86)
 	home.position = HOME_AT - Vector2(0, 1100)
 	add_child(home)
 
@@ -23,7 +24,7 @@ func _start() -> void:
 			continue
 		var card := ShopCard.new(null, spot(i, 3, CARD, 20.0), CARD)
 		card.grade = entry.grade
-		card.show_car(Cars.PLAIN.merged({"car": entry.id, "color": entry.color}, true), 0.5, 295.0)
+		card.show_car(Cars.PLAIN.merged({"car": entry.id, "color": entry.color}, true), 0.5, 262.0)
 		card.pressed.connect(choose.bind(entry.id))
 		add_child(card)
 		cards[entry.id] = card
@@ -84,7 +85,7 @@ func _buy() -> void:
 	car.speed = 300.0                    # 차고 안으로 쏙 들어간다
 	var park := create_tween().set_parallel()
 	park.tween_property(car, "scale", Vector2(0.72, 0.72), 0.7)
-	park.tween_property(car, "position", STAND - Vector2(0, 62), 0.7)
+	park.tween_property(car, "position", HOME_AT + Vector2(100, 50), 0.7)
 	await park.finished
 	car.speed = 0.0
 	Sound.car("", "door")

@@ -4,8 +4,8 @@ extends Button
 const World := preload("res://data/world_data.gd")
 const SIZE := Vector2(400, 310)          # 누를 수 있는 크기(이름표 포함)
 const LOCK := preload("res://assets/sprites/lock.svg")
-const PICTURE_SCALE := 0.5               # 그림은 2배 크기로 렌더링했다
-const PICTURE_UP := 55.0                 # 그림 가운데가 마당 가운데보다 이만큼 위
+const PICTURE_SCALE := 0.4713            # 그림 속 판이 지도 타일 다섯 장에 꼭 맞는 크기
+const PICTURE_UP := 138.6                # 그림 가운데가 마당 가운데보다 이만큼 위(그림 px)
 
 var data: Dictionary
 var locked := true
@@ -31,7 +31,7 @@ func setup(village: Dictionary) -> void:
 	for state in ["normal", "hover", "pressed", "focus", "disabled", "hover_pressed"]:
 		add_theme_stylebox_override(state, StyleBoxEmpty.new())
 	_picture.texture = load("res://assets/sprites/village_%s.webp" % village.id)
-	_picture.offset = Vector2(0, -PICTURE_UP / PICTURE_SCALE)
+	_picture.offset = Vector2(0, -PICTURE_UP)
 	_picture.position = pivot_offset
 	_picture.scale = Vector2.ONE * PICTURE_SCALE
 	_picture.show_behind_parent = true

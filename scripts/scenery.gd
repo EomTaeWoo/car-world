@@ -1,14 +1,18 @@
 extends Node2D
-## 살아 있는 배경: 하늘과 흐르는 구름, 나는 새, 거리 그림, 그 앞에 날리는 꽃잎과 창문 불빛.
+## 살아 있는 배경: 하늘과 흐르는 구름, 나는 새, 비스듬히 내려다본 땅, 그 위에 날리는 꽃잎과 창문 불빛.
+## 산책길은 땅이 화면을 다 덮어서, 하늘 대신 구름 그림자가 땅 위로 지나간다. 건물과 나무는 furnish()가 무대에 세운다.
 ## 원점은 1920x1080 화면의 왼쪽 위. 자리는 모두 시간에서 계산해, 개수가 늘거나 쌓이지 않는다.
 
 const Streets := preload("res://data/street_data.gd")
 const Data := preload("res://data/scenery_data.gd")
+const Iso := preload("res://scripts/iso.gd")
 const CLOUD := preload("res://assets/sprites/cloud.webp")
 const BIRD := preload("res://assets/sprites/bird.webp")
 const STAR := preload("res://assets/sprites/star.svg")
 const VIEW := Rect2(-320, -180, 2560, 1440)      # 넓은 폰 화면까지 덮는 그림 크기
 const HORIZON := 560.0
+const VILLAGE_BIG := 2.01                # 마을 그림의 판이 타일 여덟 장에 꼭 맞는 크기
+const SHADES := 4                        # 산책길 위를 지나는 구름 그림자
 
 static var pretend := ""                 # 테스트가 계절을 정할 때
 
@@ -42,14 +46,6 @@ func _init(where: String, picture := true, view := "street") -> void:
 		street.texture = load("res://assets/sprites/%s_%s.webp" % [art, where])
 		street.position = Vector2(960, 540)
 		add_child(street)
-		for p: Array in Streets.PROPS[art].get(where, []):       # 벤치, 화분 같은 생활 소품
-			var prop := Sprite2D.new()
-			prop.texture = Streets.thing(p[0])
-			prop.scale = Vector2.ONE * p[3] / prop.texture.get_width()
-			prop.position = Vector2(p[1], p[2] - prop.texture.get_height() * prop.scale.y / 2.0)
-			if where in ["cinema", "night"]:
-				prop.modulate = Color(0.62, 0.62, 0.85)
-			add_child(prop)
 	_glow.gradient = _shade(Color.WHITE, Color(1, 1, 1, 0))
 	_glow.fill = GradientTexture2D.FILL_RADIAL
 	_glow.fill_from = Vector2(0.5, 0.5)
@@ -63,6 +59,37 @@ func _init(where: String, picture := true, view := "street") -> void:
 	add_child(_lights)
 
 
+## 건물, 나무, 벤치처럼 서 있는 것을 무대(iso_stage.gd)에 세운다. 자동차와 함께 앞뒤 순서대로 그려진다.
+static func furnish(stage: Node2D, where: String, view: String) -> void:
+	var night := Color(0.62, 0.62, 0.85) if where in ["cinema", "night"] else Color.WHITE
+	if view == "lane":
+		for i in Streets.HOUSES.size():
+			var house := _stand(load("res://assets/sprites/houses_%s.webp" % where), Iso.to_screen(Streets.HOUSES[i], view), 100.0, 1.45, 1.0)
+			var picture: Sprite2D = house.get_child(0)
+			picture.hframes = 3
+			picture.frame = i
+			stage.add_child(house)
+	else:
+		stage.add_child(_stand(load("res://assets/sprites/village_%s.webp" % where), Iso.to_screen(Vector2(-0.5, -0.5), "village"), 200.0, 0.8, VILLAGE_BIG))
+	for p: Array in Streets.TREES[view] + Streets.PROPS[view].get(where, []):
+		var shape: Dictionary = Streets.SHAPES.data[p[0]]
+		var one := _stand(Streets.thing(p[0]), Iso.to_screen(p[1], "lane" if view == "lane" else "village"), shape.size[0] / shape.view, shape.lift, p[2])
+		one.modulate = night
+		stage.add_child(one)
+
+
+## 바닥에 닿는 가운데가 원점인 그림 하나. unit은 모델 1단위의 그림 px, lift는 그림 가운데의 높이, big은 모델을 키우는 정도
+static func _stand(texture: Texture2D, at: Vector2, unit: float, lift: float, big: float) -> Node2D:
+	var spot := Node2D.new()
+	spot.position = at
+	var picture := Sprite2D.new()
+	picture.texture = texture
+	picture.scale = Vector2.ONE * Iso.UNIT * big / unit
+	picture.offset = Vector2(0, -lift * cos(deg_to_rad(30.0)) * unit)
+	spot.add_child(picture)
+	return spot
+
+
 ## 지금 계절. 봄은 꽃잎, 여름은 초록 잎, 가을은 단풍, 겨울은 눈이 날린다
 static func season() -> String:
 	return pretend if pretend != "" else ["winter", "spring", "summer", "autumn"][Time.get_datetime_dict_from_system().month % 12 / 3]
@@ -74,6 +101,8 @@ func _my_lights() -> Array:
 
 ## 움직이는 그림의 수
 func count() -> int:
+	if art == "lane":
+		return (SHADES if _spec.get("clouds", 0) > 0 else 0) + _spec.get("drift", ["", 0])[1] + _my_lights().size()
 	return _spec.get("clouds", 0) + _spec.get("birds", 0) + _spec.get("stars", 0) + _spec.get("drift", ["", 0])[1] + _my_lights().size()
 
 
@@ -85,6 +114,8 @@ func _process(delta: float) -> void:
 
 
 func _draw_back() -> void:
+	if art == "lane":
+		return
 	_back.draw_texture_rect(_sky, Rect2(VIEW.position, Vector2(VIEW.size.x, HORIZON - VIEW.position.y)), false)
 	for i: int in _spec.get("stars", 0):         # 밤하늘 별이 깜박인다
 		var at := Vector2(fposmod(i * 397.0, 2400.0) - 240.0, 20.0 + fposmod(i * 151.0, 330.0))
@@ -107,6 +138,11 @@ static func birds(on: CanvasItem, many: int, time: float, top: float, how_big: f
 
 
 func _draw_front() -> void:
+	if art == "lane":
+		for i in SHADES if _spec.get("clouds", 0) > 0 else 0:
+			var wide := 460.0 + i * 70.0
+			var x := fposmod(i * 760.0 + _time * 30.0, VIEW.size.x + wide) + VIEW.position.x - wide
+			_front.draw_texture_rect(CLOUD, Rect2(x, 120.0 + i * 230.0, wide, wide * 0.4), false, Color(0.05, 0.2, 0.15, 0.1))
 	if not _spec.has("drift"):
 		return
 	var kind: String = _spec.drift[0]
@@ -137,10 +173,11 @@ func _draw_front() -> void:
 func _draw_lights() -> void:
 	var lights := _my_lights()
 	for i in lights.size():
-		var r: float = lights[i][2] * (1.0 + 0.06 * sin(_time * 2.0 + i * 1.3))
-		var color := Color(lights[i][3])
+		var at := Iso.to_screen(Vector2(lights[i][0], lights[i][1]), "lane" if art == "lane" else "village") - Vector2(0, lights[i][2])
+		var r: float = lights[i][3] * (1.0 + 0.06 * sin(_time * 2.0 + i * 1.3))
+		var color := Color(lights[i][4])
 		color.a *= 0.75 + 0.25 * sin(_time * 1.7 + i * 2.1)
-		_lights.draw_texture_rect(_glow, Rect2(Vector2(lights[i][0], lights[i][1]) - Vector2(r, r), Vector2(r, r) * 2.0), false, color)
+		_lights.draw_texture_rect(_glow, Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), false, color)
 
 
 static func _shade(from: Color, to: Color) -> Gradient:

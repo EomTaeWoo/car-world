@@ -18,7 +18,7 @@ var _next := 0.0
 func update(at: Vector2, rolling: float, delta: float) -> void:
 	if delta <= 0.0:
 		return
-	var moved := absf(at.x - _last.x) / delta if _last != Vector2.INF else 0.0
+	var moved := at.distance_to(_last) / delta if _last != Vector2.INF else 0.0
 	var staying := moved < 1.0
 	_last = at
 	var now := minf(1600.0, rolling if staying else moved) if rolling > 0.0 else 0.0
@@ -30,7 +30,7 @@ func update(at: Vector2, rolling: float, delta: float) -> void:
 	_next -= delta
 	if now > 260.0 and _next <= 0.0 and puffs.size() < PUFFS:
 		_next = randf_range(0.035, 0.07)
-		puffs.append({"age": 0.0, "x": at.x, "y": randf_range(-16.0, 6.0), "size": randf_range(16.0, 30.0), "drift": -now * 0.42 if staying else 0.0})
+		puffs.append({"age": 0.0, "x": at.x, "y": at.y + randf_range(-10.0, 6.0), "size": randf_range(16.0, 30.0), "drift": -now * 0.42 if staying else 0.0})
 	for p in puffs:
 		p.age += delta
 		p.x += p.drift * delta
@@ -38,9 +38,9 @@ func update(at: Vector2, rolling: float, delta: float) -> void:
 		puffs.pop_front()
 
 
-## 자동차가 선 자리(원점) 기준으로 그린다. facing은 오른쪽이면 1, how_big은 자동차 노드의 크기
-func draw(on: CanvasItem, at: Vector2, facing: float, how_big: float) -> void:
+## 자동차가 선 자리(원점) 기준으로 그린다. facing은 달리는 방향, how_big은 자동차 노드의 크기
+func draw(on: CanvasItem, at: Vector2, facing: Vector2, how_big: float) -> void:
 	for p in puffs:
 		var t: float = p.age / LIFE
-		var x: float = (p.x - at.x) / how_big - facing * 165.0
-		on.draw_circle(Vector2(x, p.y - 12.0 - t * 34.0), p.size * (0.7 + t), Color(1.0, 0.97, 0.9, 0.6 * (1.0 - t)))
+		var from := (Vector2(p.x, p.y) - at) / how_big - facing * 150.0
+		on.draw_circle(from - Vector2(0, 12.0 + t * 34.0), p.size * (0.7 + t), Color(1.0, 0.97, 0.9, 0.6 * (1.0 - t)))

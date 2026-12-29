@@ -9,7 +9,7 @@ const PERIOD := 2400.0                   # 트랙 그림 한 장의 폭
 const Scenery := preload("res://scripts/scenery.gd")
 const HILL_DRIFT := 0.25                 # 먼 언덕은 천천히 흐른다
 const HOME_X := 620.0                    # 화면에서 내 자동차 자리
-const LANES: Array[float] = [752.0, 880.0, 1010.0]
+const LANES: Array[float] = [722.0, 846.0, 972.0]
 const OVERSCAN := 3000.0
 const PICK := 0.72                       # 자동차 크기
 
@@ -36,13 +36,13 @@ func _backdrop() -> void:
 	_marks.draw.connect(_draw_marks)
 	add_child(_marks)
 	_gate.texture = GATE
-	_gate.offset = Vector2(0, -388)
+	_gate.offset = Vector2(0, -346)
 	_gate.scale = Vector2(0.9, 0.9)
 	add_child(_gate)
 
 
 func _build() -> void:
-	guide.position = Vector2(190, 650)
+	guide.position = Vector2(190, 610)
 	guide.scale = Vector2(0.55, 0.55)
 	guide.look_right()
 	say_at = Vector2(250, 455)

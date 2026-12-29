@@ -4,8 +4,8 @@ extends "res://scripts/shop_room.gd"
 const Snacks := preload("res://data/snack_data.gd")
 const ALBUM := preload("res://assets/sprites/icon_album.svg")
 const CARD := Vector2(255, 375)
-const TRAY := Vector2(700, 640)          # 고른 간식이 놓이는 곳
-const MOUTH := Vector2(132, -64)         # 자동차 발밑에서 입까지
+const TRAY := Vector2(700, 800)          # 고른 간식이 놓이는 곳
+const MOUTH := Vector2(150, 0)         # 자동차 발밑에서 입까지
 
 var chosen := ""
 var snack := Sprite2D.new()

@@ -92,7 +92,7 @@ func _next() -> void:
 	match Snacks.MOVIE[scene].id:
 		"dance":
 			_set.add_child(Scenery.new("plain"))
-			_cast([Vector2(290, 900), Vector2(1600, 900), Vector2(1180, 985), Vector2(730, 985)], 1.0)
+			_cast([Vector2(330, 780), Vector2(1590, 780), Vector2(1190, 900), Vector2(740, 900)], 0.95)
 		"race":
 			var sky := ColorRect.new()
 			sky.color = Color("9fdcfa")
@@ -102,13 +102,13 @@ func _next() -> void:
 			_set.add_child(Scenery.new("race", false))
 			for i in 6:                  # 언덕 세 장을 먼저 깔고 그 앞에 트랙 세 장
 				_back.append(_paint(HILLS if i < 3 else TRACK, Vector2.ZERO))
-			_cast([Vector2(1250, 752), Vector2(560, 800), Vector2(1330, 1010), Vector2(800, 890)], 0.75)
+			_cast([Vector2(1250, 722), Vector2(560, 770), Vector2(1330, 972), Vector2(800, 850)], 0.72)
 			for actor in _actors:
 				if actor is NpcCar:
 					actor.look_right()
 		"stars":
 			_set.add_child(Scenery.new("night"))
-			_cast([Vector2(300, 930), Vector2(1620, 930), Vector2(1190, 985), Vector2(740, 985)], 0.95)
+			_cast([Vector2(320, 800), Vector2(1610, 800), Vector2(1190, 900), Vector2(740, 900)], 0.9)
 
 
 func _paint(texture: Texture2D, at: Vector2) -> Sprite2D:

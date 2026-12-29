@@ -1,12 +1,15 @@
 extends Node2D
 ## 산책길: 친구 자동차들이 돌아다니는 거리. 처음 오면 작은 사건을 도와주고(street_story.gd), 그다음부터는
-## 떨어진 것 줍기·꽃에 물 주기·인사하기를 한다. 길을 누르면 내 자동차가 그리로 달려간다. 순서도 벌칙도 없다.
+## 떨어진 것 줍기·꽃에 물 주기·인사하기를 한다. 땅을 누르면 내 자동차가 집과 나무를 피해 그 타일로 달려간다.
+## 순서도 벌칙도 없다. 서 있는 것은 모두 stage에 있고, 앞에 있는 것이 뒤에 있는 것을 가린다.
 
 signal earned(coins: int, at: Vector2)   # 작은 일을 다 해서 코인을 받는다(저장은 끝났다)
 signal helped(at: Vector2)               # 사건을 도와주었다
 
 const World := preload("res://data/world_data.gd")
 const Data := preload("res://data/street_data.gd")
+const Iso := preload("res://scripts/iso.gd")
+const Stage := preload("res://scripts/iso_stage.gd")
 const Scenery := preload("res://scripts/scenery.gd")
 const Car := preload("res://scripts/car.gd")
 const NpcCar := preload("res://scripts/npc_car.gd")
@@ -22,14 +25,18 @@ const STAR := preload("res://assets/sprites/star.svg")
 const HEART := preload("res://assets/sprites/heart.svg")
 const CHECK := preload("res://assets/sprites/badge_check.svg")
 const FONT := preload("res://assets/fonts/Pretendard-SemiBold.otf")
-const BIG := 0.82                        # 내 자동차 크기
-const SPEED := 950.0
+const BIG := 0.7                         # 내 자동차 크기
+const SPEED := 760.0                     # 땅 위에서 달리는 빠르기(px/초)
+const GROUNDS := Rect2(120, 300, 1680, 720)     # 자동차가 갈 수 있는 곳(다 보이는 곳)
+const REACH := 12                        # 길 찾기를 하는 타일 범위
 const PILL := Vector2(330, 112)          # 위쪽의 할 일 표시 하나
 const PILL_TOP := 34.0
 
 var village := "garage"
 var car := Car.new(true)
-var guide := NpcCar.new("guide", Vector2(1720, 1000), 0.82)
+var stage := Stage.new()
+var paths := AStarGrid2D.new()           # 타일 위의 길 찾기
+var guide := NpcCar.new("guide", Iso.to_screen(Data.GUIDE_AT), 0.72)
 var friends: Strollers
 var bubble := PictureBubble.new()
 var things := {}                         # 작은 일 번호 → 아직 남은 Thing들
@@ -37,6 +44,7 @@ var done := {}                           # 작은 일 번호 → 한 개수
 var story: Story
 
 var _drive: Tween
+var _touched := Vector2.ZERO
 var _list := Node2D.new()
 var _met := {}                           # 이번에 인사한 친구
 var _shown := {}                         # 그리는 동안 그림이 해제되지 않게 들고 있는다
@@ -48,27 +56,31 @@ func _init(id := "garage") -> void:
 
 func _ready() -> void:
 	add_child(Scenery.new(village, true, "lane"))
-	Village._add_touch(self, Rect2(-320, 830, 2560, 430), _go_to_touch)
+	Village._add_touch(self, Rect2(-320, 170, 2560, 1090), _go_to_touch)
+	add_child(stage)
+	Scenery.furnish(stage, village, "lane")
+	_lay_paths()
 	var out: Array = Data.FRIENDS.duplicate()
 	if village not in GameState.stories:
 		out.erase(Data.STORIES[village].friend)      # 사건의 주인공은 따로 서 있다
 	elif "garage" in GameState.stories:
 		out.append("baby")
-	friends = Strollers.new(out, Data.FAR_LANE, 0.66)
+	friends = Strollers.new(out, stage, "lane", 0.66)
 	friends.greeted.connect(_greet)
 	add_child(friends)
-	add_child(guide)
-	car.position = Vector2(-450, Data.LANE)
+	stage.add_child(guide)
+	car.position = Iso.to_screen(Vector2(-13, Data.STAND.y))
 	car.scale = Vector2(BIG, BIG)
-	Village._add_touch(car, Rect2(-210, -320, 420, 340), func() -> void:
+	Village._add_touch(car, Rect2(-200, -290, 400, 370), func() -> void:
 		car.cheer()
 		Sound.chat("me"))
-	add_child(car)
+	stage.add_child(car)
+	stage.arrange()
 	_list.draw.connect(_draw_list)
 	_list.z_index = 5
 	add_child(_list)
 	add_child(bubble)
-	drive(330.0)
+	drive(Iso.to_screen(Data.STAND))
 	if village in GameState.stories:
 		await pause(1.0)
 		_set_chores()
@@ -92,29 +104,108 @@ func pause(seconds: float) -> Signal:
 
 # ---------------------------------------------------------------- 내 자동차
 
+## 집, 나무, 꽃이 놓인 타일은 막고, 길은 잔디보다 가깝게 쳐서 되도록 길로 다니게 한다
+func _lay_paths() -> void:
+	paths.region = Rect2i(-REACH, -REACH, REACH * 2 + 1, REACH * 2 + 1)
+	paths.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	paths.update()
+	for i in range(-REACH, REACH + 1):
+		for j in range(-REACH, REACH + 1):
+			var at := Vector2i(i, j)
+			paths.set_point_solid(at, not GROUNDS.has_point(Iso.to_screen(at)))
+			paths.set_point_weight_scale(at, 1.0 if mini(absi(i), absi(j)) <= 1 else 1.8)
+			for house: Vector2 in Data.HOUSES:   # 집 바로 뒤에 서면 자동차가 안 보인다
+				var off := Vector2(at) - house
+				if absf(off.x - off.y) <= 2.0 and off.x + off.y < 0.0 and off.x + off.y >= -5.0:
+					paths.set_point_solid(at)
+	for spot: Array in Iso.LAYOUT.data.scene.lane.solid:
+		block(Vector2(spot[0], spot[1]))
+	for p: Array in Data.TREES.lane + Data.PROPS.lane[village]:
+		block(p[1])
+	block(Data.GUIDE_AT)
+
+
+func block(spot: Vector2, solid := true) -> void:
+	var at := Vector2i(spot.round())
+	if paths.is_in_boundsv(at):
+		paths.set_point_solid(at, solid)
+
+
+## 누른 자리를 이벤트에서 바로 읽어 둔다(마우스 화살표 자리는 터치와 다를 수 있다)
+func _input(event: InputEvent) -> void:
+	if (event is InputEventScreenTouch or event is InputEventMouseButton) and event.is_pressed():
+		_touched = make_input_local(event).position
+
+
 func _go_to_touch() -> void:
-	drive(get_local_mouse_position().x)
+	drive(_touched)
 
 
-## x까지 달려간다. 달리는 중에 다시 부르면 새 자리로 간다
-func drive(x: float) -> void:
-	x = clampf(x, 190.0, 1340.0)
+## 갈 수 있는 가장 가까운 타일. 막힌 곳을 눌렀으면 뒤에 숨지 않게 앞쪽이나 옆에서 고른다
+func free_tile(at: Vector2) -> Vector2i:
+	var want := Iso.to_tile(at)
+	var best := Vector2i.ZERO
+	var near := INF
+	for i in range(-REACH, REACH + 1):
+		for j in range(-REACH, REACH + 1):
+			var far := want.distance_squared_to(Vector2(i, j)) + (100.0 if i + j < want.x + want.y - 0.8 else 0.0)
+			if far < near and not paths.is_point_solid(Vector2i(i, j)):
+				near = far
+				best = Vector2i(i, j)
+	return best
+
+
+## 그 자리(화면 좌표)까지 달려간다. 달리는 중에 다시 부르면 지금 자리에서 새 길로 간다
+func drive(to: Vector2) -> void:
 	if _drive:
 		_drive.kill()
-	car.scale.x = BIG if x >= car.position.x or car.position.x < 0.0 else -BIG
-	if absf(x - car.position.x) < 12.0:
+	var goal := free_tile(to)
+	var end := to if Iso.tile_at(to) == goal else Iso.to_screen(goal)      # 빈 타일이면 누른 바로 그 자리
+	var points: Array[Vector2] = [car.position]
+	if GROUNDS.has_point(car.position):
+		var way := paths.get_id_path(free_tile(car.position), goal)
+		for k in range(1, way.size() - 1):       # 방향이 바뀌는 타일만 남긴다
+			if way[k] - way[k - 1] != way[k + 1] - way[k]:
+				points.append(Iso.to_screen(way[k]))
+	points.append(end)
+	var line := Curve2D.new()
+	var far := 0.0
+	for k in points.size():
+		if k > 0:
+			far += Iso.distance(points[k - 1], points[k])
+		if k == 0 or k == points.size() - 1:
+			line.add_point(points[k])
+			continue
+		var a := points[k].lerp(points[k - 1], minf(0.5, 70.0 / maxf(1.0, points[k].distance_to(points[k - 1]))))
+		var b := points[k].lerp(points[k + 1], minf(0.5, 70.0 / maxf(1.0, points[k].distance_to(points[k + 1]))))
+		line.add_point(a, Vector2.ZERO, (points[k] - a) * 0.6)
+		line.add_point(b, (points[k] - b) * 0.6, Vector2.ZERO)
+	if far < 14.0:
 		car.speed = 0.0
+		car.face_us()
 		return
-	_drive = car.drive_to(x, maxf(0.35, absf(x - car.position.x) / SPEED))
-	_drive.tween_interval(0.25)
-	_drive.tween_callback(func() -> void: car.scale.x = BIG)
+	_drive = car.follow(line, maxf(0.35, far / SPEED))
+
+
+## 그것 바로 옆의 빈 타일로 달려간다
+func approach(what: Node2D) -> void:
+	var spot := Iso.to_tile(what.position).round()
+	var best := Vector2.INF
+	for off: Vector2 in [Vector2(-2, 0), Vector2(0, 2), Vector2(0, -2), Vector2(2, 0), Vector2(-2, 2), Vector2(-2, -2)]:
+		var tile := Vector2i(spot + off)
+		if not paths.is_in_boundsv(tile) or paths.is_point_solid(tile):
+			continue
+		var at := Iso.to_screen(tile)
+		if best == Vector2.INF or car.position.distance_to(at) < car.position.distance_to(best):
+			best = at
+	drive(best if best != Vector2.INF else what.position)
 
 
 # ---------------------------------------------------------------- 말풍선
 
 ## 누가 말하는지에 따라 말풍선 자리를 정하고, 다 말할 때까지 기다린다
 func say(who: Node2D, picture: Texture2D, words: String) -> void:
-	var at := who.position + Vector2(0, -345.0 * absf(who.scale.y))
+	var at := who.position + Vector2(0, -320.0 * who.scale.y)
 	bubble.popup(at, [picture], words)
 	if who is NpcCar:
 		who.smile(0.8)
@@ -165,16 +256,15 @@ func _set_chores() -> void:
 		for k: int in chore.count:
 			var thing: Thing
 			if chore.kind == "water":
-				thing = Thing.new(Data.thing("bloom" if over else "wilt"), Vector2(Data.FLOWER_AT[k], Data.LAWN + 18.0), 150.0)
-				add_child(thing)
-				move_child(thing, friends.get_index())
+				thing = Thing.new(Data.thing("bloom" if over else "wilt"), Iso.to_screen(Data.FLOWER_AT[k]), 150.0, Data.foot("bloom"))
+				stage.add_child(thing)
 				thing.touch_above()
 			elif over:
 				continue
 			else:
-				thing = Thing.new(Data.thing(chore.thing), Data.PICK_AT[k], 105.0)
-				add_child(thing)
-				move_child(thing, car.get_index())
+				thing = Thing.new(Data.thing(chore.thing), Iso.to_screen(Data.PICK_AT[k]), 105.0, Data.foot(chore.thing))
+				stage.add_child(thing)
+				thing.touch_above()
 			if not over:
 				thing.pulse = true
 				things[i].append(thing)
@@ -185,7 +275,7 @@ func _pick(i: int, thing: Thing) -> void:
 	if thing not in things[i]:
 		return
 	things[i].erase(thing)
-	drive(thing.position.x - 200.0)
+	approach(thing)
 	Sound.play("fit")
 	Flyer.send(self, thing.picture, thing.position - Vector2(0, 60), _pill_at(i), 105.0 / thing.picture.get_width(), 0.6).landed.connect(Sound.play.bind("bubble"))
 	thing.queue_free()
@@ -197,11 +287,11 @@ func _water(i: int, thing: Thing) -> void:
 		return
 	things[i].erase(thing)
 	thing.pulse = false
-	drive(thing.position.x - 250.0)
+	approach(thing)
 	var can := Sprite2D.new()                # 물뿌리개가 날아와 기울고 물방울이 떨어진다
 	can.texture = Data.thing("can")
 	can.scale = Vector2(0.55, 0.55)
-	can.position = thing.position + Vector2(190, -260)
+	can.position = thing.position + Vector2(190, -235)
 	add_child(can)
 	var pour := create_tween()
 	pour.tween_property(can, "rotation", -0.55, 0.3)

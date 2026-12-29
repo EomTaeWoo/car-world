@@ -1,8 +1,11 @@
 extends "res://scripts/shop_room.gd"
-## 차고 마당 꾸미기: 코인으로 장식을 사서 차고 둘레에 놓는다. 산 장식은 카드를 누르고 자리를 눌러 옮긴다.
+## 차고 마당 꾸미기: 코인으로 장식을 사서 차고 둘레에 놓는다. 차고·자동차·장식은 무대에서 앞뒤 순서대로 보인다. 산 장식은 카드를 누르고 자리를 눌러 옮긴다.
 
 const Yards := preload("res://data/yard_data.gd")
+const Streets := preload("res://data/street_data.gd")
 const Scenery := preload("res://scripts/scenery.gd")
+const Iso := preload("res://scripts/iso.gd")
+const Stage := preload("res://scripts/iso_stage.gd")
 const Village := preload("res://scripts/village.gd")
 const HOME := preload("res://assets/sprites/home.webp")
 const CARD := Vector2(196, 216)
@@ -12,8 +15,9 @@ var trying := ""                         # 놓아 보는 중인(사지 않은) �
 var holding := ""                        # 옮기려고 집은 장식
 var spots: Array[Button] = []
 
-var _yard := Node2D.new()
-var _pictures := {}                      # 그리는 동안 그림이 해제되지 않게 들고 있는다
+var _stage := Stage.new()
+var _marks := Node2D.new()               # 바닥의 자리 표시
+var _placed := {}                        # 자리 → 거기 서 있는 장식 {"id", "node"}
 var _time := 0.0
 
 
@@ -22,24 +26,21 @@ func _backdrop() -> void:
 
 
 func _behind_car() -> void:
-	for d in Yards.DECOR:
-		_pictures[d.id] = Yards.picture(d.id)
-	var house := Sprite2D.new()
-	house.texture = HOME
-	house.scale = Vector2(0.78, 0.78)
-	house.position = Vector2(600, 520)
-	add_child(house)
-	_yard.draw.connect(_draw_yard)
-	add_child(_yard)
+	_marks.draw.connect(_draw_marks)
+	add_child(_marks)
+	add_child(_stage)
+	_stage.add_child(Scenery._stand(HOME, Iso.to_screen(Yards.HOUSE, "village"), HOME.get_width() / 4.9, 1.2, 1.3))
 	for i in Yards.SPOTS.size():
-		spots.append(Village._add_touch(self, Rect2(Yards.SPOTS[i] - Vector2(110, 190), Vector2(220, 220)), tap_spot.bind(i)))
+		spots.append(Village._add_touch(self, Rect2(Yards.spot(i) - Vector2(110, 150), Vector2(220, 200)), tap_spot.bind(i)))
 
 
 func _build() -> void:
 	super()
-	car.position = Vector2(610, 850)
+	car.reparent(_stage, false)
+	car.position = Iso.to_screen(Yards.CAR, "village")
 	car.scale = Vector2(0.62, 0.62)
-	guide.position = Vector2(1195, 1050)
+	_furnish()
+	guide.position = Vector2(1195, 1000)
 	guide.scale = Vector2(0.4, 0.4)
 	say_at = Vector2(1080, 420)
 	say_lean = -60.0
@@ -74,7 +75,8 @@ func _start() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
-	_yard.queue_redraw()
+	_furnish()
+	_marks.queue_redraw()
 
 
 func _hint(picture: Texture2D, words: String) -> void:
@@ -124,7 +126,7 @@ func free_spot() -> int:
 
 func _plop(i: int) -> void:
 	Sound.play("fit")
-	Burst.fire(self, Yards.SPOTS[i] - Vector2(0, 90), 12, 480.0)
+	Burst.fire(self, Yards.spot(i) - Vector2(0, 70), 12, 480.0)
 	car.cheer()
 
 
@@ -138,7 +140,7 @@ func _buy() -> void:
 		return
 	trying = ""
 	offer(0)
-	paid.emit(d.price, Yards.SPOTS[spot] - Vector2(0, 90))
+	paid.emit(d.price, Yards.spot(spot) - Vector2(0, 70))
 	_refresh()
 	_hint(preload("res://assets/sprites/heart.svg"), "정말 멋져요!")
 	await wait(0.7)
@@ -156,23 +158,34 @@ func _refresh() -> void:
 		card.fill = Color("fff0b8") if id in [trying, holding] else Color.WHITE
 
 
-## 뒷줄부터 그린다. 놓아 보는 것은 반쯤 비치고, 집은 것은 들썩인다
-func _draw_yard() -> void:
+## 놓인 장식을 무대에 맞춘다. 놓아 보는 것은 반쯤 비치고, 집은 것은 들썩인다
+func _furnish() -> void:
 	var shown: Dictionary = GameState.yard.duplicate()
 	if trying != "":
 		shown[free_spot()] = trying
-	var order := range(Yards.SPOTS.size())
-	order.sort_custom(func(a: int, b: int) -> bool: return Yards.SPOTS[a].y < Yards.SPOTS[b].y)
-	for i: int in order:
-		var at := Yards.SPOTS[i]
-		if holding != "" or (not shown.has(i) and trying == ""):
-			_yard.draw_set_transform(at, 0.0, Vector2(1.0, 0.3))
-			_yard.draw_arc(Vector2.ZERO, 92.0 + (8.0 * sin(_time * 5.0) if holding != "" else 0.0), 0.0, TAU, 40, Color(1, 1, 1, 0.9 if holding != "" else 0.45), 10.0, true)
-			_yard.draw_set_transform(Vector2.ZERO)
-		if not shown.has(i):
-			continue
+	for i: int in _placed.keys():
+		if shown.get(i, "") != _placed[i].id:
+			_placed[i].node.queue_free()
+			_placed.erase(i)
+	for i: int in shown:
 		var d := Yards.find(shown[i])
-		var picture: Texture2D = _pictures[d.id]
-		var size := Vector2(d.wide, d.wide * picture.get_height() / picture.get_width())
-		var lift := absf(sin(_time * 5.0)) * 22.0 if d.id == holding else 0.0
-		_yard.draw_texture_rect(picture, Rect2(at - Vector2(size.x / 2.0, size.y - 14.0 + lift), size), false, Color(1, 1, 1, 0.6 + 0.2 * sin(_time * 5.0)) if d.id == trying else Color.WHITE)
+		if not _placed.has(i):
+			var shape: Dictionary = Streets.SHAPES.data[d.id]
+			var node := Scenery._stand(Yards.picture(d.id), Yards.spot(i), shape.size[0] / shape.view, shape.lift, d.big)
+			_stage.add_child(node)
+			_placed[i] = {"id": d.id, "node": node}
+		var one: Node2D = _placed[i].node
+		one.modulate.a = 0.6 + 0.2 * sin(_time * 5.0) if d.id == trying else 1.0
+		(one.get_child(0) as Sprite2D).position.y = -absf(sin(_time * 5.0)) * 22.0 if d.id == holding else 0.0
+
+
+## 비어 있는 자리는 바닥에 타일 모양으로 표시한다
+func _draw_marks() -> void:
+	var half := Iso.tile() * (0.95 + (0.06 * sin(_time * 5.0) if holding != "" else 0.0))
+	for i in Yards.SPOTS.size():
+		if holding == "" and (GameState.yard.has(i) or trying != ""):
+			continue
+		var at := Yards.spot(i)
+		var line := PackedVector2Array([at - Vector2(half.x / 2.0, 0), at - Vector2(0, half.y / 2.0), at + Vector2(half.x / 2.0, 0), at + Vector2(0, half.y / 2.0), at - Vector2(half.x / 2.0, 0)])
+		_marks.draw_colored_polygon(line.slice(0, 4), Color(1, 1, 1, 0.3))
+		_marks.draw_polyline(line, Color(1, 1, 1, 0.95 if holding != "" else 0.6), 8.0, true)

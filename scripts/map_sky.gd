@@ -4,10 +4,10 @@ extends Node2D
 const Scenery := preload("res://scripts/scenery.gd")
 const CLOUD := preload("res://assets/sprites/cloud.webp")
 const STAR := preload("res://assets/sprites/star.svg")
-const LANES: Array[Vector2] = [Vector2(-150, 1.0), Vector2(955, 0.85), Vector2(-100, 0.7), Vector2(990, 1.1)]      # 높이와 크기
-const GLINTS: Array[Vector2] = [Vector2(60, 180), Vector2(30, 640), Vector2(1880, 560), Vector2(1840, 850), Vector2(1000, 25), Vector2(250, 60), Vector2(-120, 420), Vector2(2040, 300)]
+const LANES: Array[Vector2] = [Vector2(-150, 1.0), Vector2(985, 0.8), Vector2(-100, 0.7), Vector2(1010, 0.95)]      # 높이와 크기
+const GLINTS: Array[Vector2] = [Vector2(120, 330), Vector2(40, 560), Vector2(1880, 560), Vector2(1840, 340), Vector2(960, 1010), Vector2(420, 130), Vector2(-120, 420), Vector2(2040, 300)]
 
-const WAVES: Array[Vector2] = [Vector2(-60, 200), Vector2(20, 900), Vector2(1900, 330), Vector2(1960, 960), Vector2(700, 55), Vector2(1180, 40), Vector2(-180, 640), Vector2(2080, 620)]
+const WAVES: Array[Vector2] = [Vector2(-60, 250), Vector2(40, 990), Vector2(1900, 230), Vector2(1880, 1000), Vector2(620, 110), Vector2(1330, 130), Vector2(-180, 640), Vector2(2080, 620)]
 
 var _drift: Array = Scenery.Data.SEASONS[Scenery.season()].map
 var _time := randf() * 30.0
