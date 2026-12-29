@@ -7,6 +7,7 @@ signal mission_chosen(id: String)
 const World := preload("res://data/world_data.gd")
 const Missions := preload("res://data/mission_data.gd")
 const Cars := preload("res://data/car_data.gd")
+const Snacks := preload("res://data/snack_data.gd")
 const Car := preload("res://scripts/car.gd")
 const NpcCar := preload("res://scripts/npc_car.gd")
 const PictureBubble := preload("res://scripts/picture_bubble.gd")
@@ -42,6 +43,9 @@ func _ready() -> void:
 	if village.id == "tuning":           # 미션 대신 가게 세 곳
 		missions = Cars.PLACES
 		next = Cars.PLACES[0 if GameState.garage.size() == 1 else 1]
+	elif village.id == "cinema":
+		missions = Snacks.PLACES
+		next = Snacks.PLACES[0 if GameState.snacks.is_empty() else 2]
 	var left := (World.SIZE.x - missions.size() * CARD.x - (missions.size() - 1) * CARD_GAP) / 2.0
 	for i in missions.size():
 		var m: Dictionary = missions[i]

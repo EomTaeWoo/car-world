@@ -100,6 +100,11 @@ func drive_to(x: float, seconds: float) -> Tween:
 	return tween
 
 
+## 잠깐 기쁜 얼굴
+func smile(seconds: float) -> void:
+	_happy = maxf(_happy, seconds)
+
+
 ## 기뻐서 폴짝 뛰고 빵빵
 func cheer() -> void:
 	_happy = 0.9

@@ -9,6 +9,7 @@ var margin := 22.0
 var caption := ""
 var room_below := 0.0                    # 그림 아래에 비워 둘 높이(값 자리)
 var badge: Texture2D                     # 오른쪽 위에 붙는 작은 그림(깬 미션의 별)
+var shadow := false                      # 그림을 그림자로 보인다(아직 없는 것)
 var pulse := false                       # "이걸 눌러요" 하고 커졌다 작아진다
 var silent := false
 
@@ -70,7 +71,7 @@ func _draw() -> void:
 	if picture:
 		var fit := minf(room.x / picture.get_width(), room.y / picture.get_height())
 		var shown := picture.get_size() * fit
-		draw_texture_rect(picture, Rect2(Vector2(margin, margin) + (room - shown) / 2.0, shown), false)
+		draw_texture_rect(picture, Rect2(Vector2(margin, margin) + (room - shown) / 2.0, shown), false, Color(0, 0, 0, 0.35) if shadow else Color.WHITE)
 	if caption != "":
 		draw_string(get_theme_font("font"), Vector2(0, size.y - 32), caption, HORIZONTAL_ALIGNMENT_CENTER, size.x, 40, Color("4a4458"))
 	if badge:

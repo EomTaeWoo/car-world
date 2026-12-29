@@ -47,6 +47,13 @@ func play(id: String) -> void:
 	voice.play()
 
 
+## 긴 소리(영상 음악)를 멈춘다
+func stop(id: String) -> void:
+	for voice in _voices:
+		if voice.playing and voice.stream == _streams[id]:
+			voice.stop()
+
+
 static func _synth(notes: Array) -> AudioStreamWAV:
 	var total := 0.0
 	for n: Array in notes:

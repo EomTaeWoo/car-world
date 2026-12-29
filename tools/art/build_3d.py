@@ -835,7 +835,20 @@ def do_villages():
         save(render((1280, 1100), True), f"village_{vid}")
 
 
-SKY = {"plain": ("8FD6FF", "FFF6E0"), "garage": ("FFD9A0", "FFF3DC"), "racing": ("8FD6FF", "E8F8FF"), "tuning": ("C9A8FF", "F6EAFF"), "cinema": ("4B55B8", "C9A0E0"), "study": ("9BE0D0", "F2FFE8")}
+SKY = {"plain": ("8FD6FF", "FFF6E0"), "garage": ("FFD9A0", "FFF3DC"), "racing": ("8FD6FF", "E8F8FF"), "tuning": ("C9A8FF", "F6EAFF"), "cinema": ("141B52", "5A4FA8"), "night": ("141B52", "5A4FA8"), "study": ("9BE0D0", "F2FFE8")}
+
+
+NIGHT = ("cinema", "night")
+
+
+def night(s, sun=.42, sky=.6):
+    for o in bpy.data.objects:
+        if o.type == "LIGHT":
+            o.data.energy *= sun
+            o.data.color = (.62, .7, 1)
+    b = s.world.node_tree.nodes["Background"]
+    b.inputs[1].default_value *= sky
+    b.inputs[0].default_value = (.32, .38, .95, 1)
 
 
 def do_street(vid):
@@ -866,6 +879,11 @@ def do_street(vid):
         bush(g, (x, .2, 0), 1.6, "55B446", rng.choice(("FFFFFF", "FF8FC0")))
     for x, y, z, k in ((-8, 24, 7.0, 1.3), (7.5, 24, 7.6, 1.5), (17, 26, 6.4, 1.3), (-18, 26, 7.4, 1.4)):
         cloud(g, (x, y, z), k)
+    if vid in NIGHT:                # 밤: 달빛만 남기고, 하늘에 별을 띄운다
+        night(s)
+        for x, y, z, k in [(rng.uniform(-19, 19), 28, rng.uniform(5.2, 9.6), rng.uniform(.07, .16)) for _ in range(60)]:
+            g.star((x, y, z), k, "FFF3C4", .01, glow=3, bump=0)
+        g.blob((-6.2, 27, 8.1), (.95, .3, .95), "FFF1C2", glow=1.6, bump=0); g.blob((-5.75, 26.6, 8.35), (.8, .3, .8), "232A6B", glow=.9, bump=0)
     w = s.world.node_tree           # 하늘은 카메라에만 보이는 그러데이션
     out = w.nodes["World Output"]; base = w.nodes["Background"]
     top, low = SKY[vid]
@@ -1130,6 +1148,134 @@ def do_race_props():
         save(render(size, True), name)
 
 
+def do_snackbar():
+    """간식 가게 안: 남색 벽, 별 전구, 빨간 커튼"""
+    reset()
+    c = bpy.data.cameras.new("c")
+    c.lens = 42
+    o = bpy.data.objects.new("c", c)
+    o.location, o.rotation_euler = (0, -11.5, 1.95), (math.radians(85), 0, 0)
+    bpy.context.collection.objects.link(o)
+    bpy.context.scene.camera = o
+    g = Group()
+    g.box((0, 0, -.3), (60, 14, .6), "8C7BD0", r=0)
+    for i in range(-14, 15):
+        for j in range(-4, 3):
+            if (i + j) % 2:
+                g.box((i * 1.5, j * 1.5, .003), (1.5, 1.5, .01), "A797E4", r=0, bump=0)
+    g.box((0, 3.2, 4), (60, .4, 9), "35439C", r=0)
+    g.box((0, 2.95, .55), (60, .12, 1.1), "26317F", r=.03); g.box((0, 2.9, 1.14), (60, .16, .1), "FFC93D", r=.03)
+    for i in range(34):
+        g.star((rng.uniform(-8, 8), 2.98, rng.uniform(1.6, 5.6)), rng.uniform(.05, .13), rng.choice(("FFE9A0", "FFFFFF", "8FB4FF")), .01, glow=.6, bump=0)
+    for k in (-1, 1):
+        for i in range(7):
+            g.cyl((k * (5.5 + i * .5), 2.5, 3), .3, 6.4, "D8453C" if i % 2 else "EE5A4E", r=0)
+        g.ring((k * 5.5, 2.5, 1.7), .34, .07, "FFC93D")
+    for a, b in ((-5.3, -1.8), (-1.8, 1.8), (1.8, 5.3)):
+        for i in range(11):
+            t = i / 10
+            g.blob((a + (b - a) * t, 2.7, 4.6 - 1.9 * t * (1 - t)), (.09,) * 3, ("FFE9A0", "FF9EC4", "8FD6FF")[i % 3], glow=1.3, bump=0)
+    save(render(CANVAS).convert("RGB"), "snackbar", 88)
+
+
+def do_audience():
+    """영상을 보는 자동차들의 뒷모습"""
+    reset(); ortho(12, 14, (0, 0, .85)); night(bpy.context.scene, .4, .7)
+    g = Group()
+    for x, c in ((-4.5, "FF8FC0"), (-1.5, "FFC93D"), (1.5, "7CC94A"), (4.5, "4AA3F0")):
+        car(Group((x, 0, 0), 180, 1, g), mat(c, .3, 0, .05))
+    save(render((1920, 400), True), "audience")
+
+
+# ---------------------------------------------------------------- 간식
+
+def n_popcorn(g):
+    g.cyl((0, 0, .75), .5, 1.5, "FFFFFF", top=.72, n=48)
+    for i in range(10):
+        a = i * math.tau / 10
+        g.box((.615 * math.cos(a), .615 * math.sin(a), .75), (.05, .2, 1.42), "F04A3C", r=.02, rot=(0, 8.4, math.degrees(a)))
+    for i in range(46):
+        a, q = i * 2.4, .68 * math.sqrt(i / 46)
+        g.blob((q * math.cos(a), q * math.sin(a), 1.92 - q * .6 + rng.uniform(-.05, .05)), (.17, .17, .15), "FFF3C4" if i % 3 else "FFE08A", bump=.6)
+
+
+def n_juice(g):
+    g.cyl((0, 0, .9), .46, 1.8, "FFA53D", top=.62, rough=.15, n=48); g.cyl((0, 0, 1.83), .66, .1, "FFFFFF", n=48)
+    g.cyl((.2, 0, 2.3), .07, 1.2, "FF6FA0", rot=(0, 14, 0)); g.cyl((.47, 0, 2.93), .07, .4, "FF6FA0", rot=(0, 70, 0))
+    g.cyl((-.48, -.1, 2.02), .42, .12, "FF8A2E", rot=(90, 20, 0)); g.cyl((-.48, -.17, 2.02), .33, .06, "FFD36B", rot=(90, 20, 0), r=.01)
+    for k in (-1, 1):
+        g.blob((k * .18, -.55, 1.05), (.06, .04, .08), "4A4458")
+    g.tube([(.16 * math.cos(t), -.55, .86 + .1 * math.sin(t)) for t in [math.pi + math.pi * i / 8 for i in range(9)]], .03, "4A4458")
+
+
+def n_hotdog(g):
+    g.blob((0, .2, .5), (1.2, .5, .42), "E9A85A", e=.7); g.blob((0, -.32, .42), (1.2, .36, .34), "F2BD74", e=.7)
+    g.blob((0, -.06, .78), (1.42, .28, .28), "D9503C", rough=.25, e=.85)
+    g.tube([(-1.05 + i * .1, -.14 + .13 * math.sin(i * 1.25), 1.04 - .1 * abs(i - 10.5) / 10.5) for i in range(22)], .06, "FFD93D")
+
+
+def n_icecream(g):
+    g.cyl((0, 0, .65), .06, 1.3, "E3A254", top=.5, n=40)
+    for z in (.45, .75, 1.05):
+        g.ring((0, 0, z), .06 + .44 * z / 1.3, .03, "C98440")
+    g.blob((0, 0, 1.55), (.62, .62, .5), "FF9EC4"); g.blob((0, 0, 2.15), (.5, .5, .43), "FFF6E6"); g.blob((0, 0, 2.62), (.36, .36, .3), "8FE0C8")
+    g.blob((0, 0, 2.96), (.14,) * 3, "F04A3C", rough=.2)
+    for i in range(12):
+        a = i * 2.4
+        g.box((.5 * math.cos(a), .5 * math.sin(a) - .05, 1.72 + .1 * (i % 3)), (.05, .05, .16), ("FFD93D", "4AA3F0", "FFFFFF")[i % 3], r=.02, rot=(40, 30 * i, 0))
+
+
+def n_cookie(g):
+    k = Group((0, 0, 1.0), 0, 1, g)
+    k.o.rotation_euler = (math.radians(72), 0, 0)
+    k.cyl((0, 0, 0), 1.0, .34, "D99A52", r=.15, n=48, bump=.5)
+    for x, y in ((-.5, .4), (.1, .62), (.55, .25), (-.15, .05), (-.6, -.25), (.3, -.25), (-.1, -.62), (.6, -.5)):
+        k.blob((x, y, .18), (.14, .13, .08), "6B3F24")
+
+
+def n_candy(g):
+    g.cyl((0, 0, .55), .07, 1.3, "FFFFFF")
+    k = Group((0, 0, 1.85), 0, 1, g)
+    k.cyl((0, 0, 0), .85, .32, "FF6FA0", rot=(90, 0, 0), r=.14, n=48, rough=.2)
+    k.tube([(.085 * t * math.cos(t), -.17, .085 * t * math.sin(t)) for t in [i * .2 for i in range(44)]], .07, "FFFFFF", rough=.2)
+    for s in (-1, 1):
+        g.blob((s * .24, -.08, .92), (.24, .1, .16), "FFD93D", rot=(0, s * 20, 0))
+    g.blob((0, -.12, .92), (.1,) * 3, "FFB52E")
+
+
+def n_donut(g):
+    k = Group((0, 0, 1.0), 0, 1, g)
+    k.o.rotation_euler = (math.radians(68), 0, 0)
+    k.ring((0, 0, 0), .68, .36, "E0A05A"); k.ring((0, 0, .08), .68, .345, "A974F5", rough=.2)
+    for i in range(26):
+        a, q = i * 2.4, .5 + .36 * ((i * 7) % 10) / 10
+        k.box((q * math.cos(a), q * math.sin(a), .43 - 1.1 * (q - .68) ** 2), (.05, .15, .05), ("FFD93D", "FFFFFF", "5BC8F0", "FF8FC0")[i % 4], r=.02, rot=(0, 0, i * 50))
+
+
+def n_cake(g):
+    g.cyl((0, 0, .06), 1.1, .1, "FFFFFF", n=48)
+    g.cyl((0, 0, .45), .88, .7, "FFE2A8", r=.06, n=48); g.cyl((0, 0, .48), .895, .16, "FF8FC0", r=.02, n=48)
+    g.cyl((0, 0, .92), .92, .28, "FFFFFF", r=.1, n=48)
+    for i in range(9):
+        a = i * math.tau / 9
+        g.blob((.9 * math.cos(a), .9 * math.sin(a), .8), (.17, .17, .22), "FFFFFF")
+    for i in range(6):
+        a = i * math.tau / 6 + .3
+        g.blob((.6 * math.cos(a), .6 * math.sin(a), 1.18), (.17, .17, .2), "F04A3C", rough=.25); g.blob((.6 * math.cos(a), .6 * math.sin(a), 1.36), (.1, .1, .03), "5DBB45")
+    g.cyl((0, 0, 1.45), .07, .75, "5BC8F0"); g.blob((0, 0, 1.98), (.1, .1, .18), "FFC93D", glow=1.2)
+
+
+SNACKS = {"popcorn": (n_popcorn, 1.05, 16), "candy": (n_candy, 1.3, 4), "cookie": (n_cookie, 1.0, 6), "juice": (n_juice, 1.5, 10), "icecream": (n_icecream, 1.5, 6),
+          "hotdog": (n_hotdog, .6, 24), "donut": (n_donut, 1.0, 6), "cake": (n_cake, .95, 20)}
+
+
+def do_snacks():
+    for name, (build, z, elevation) in SNACKS.items():
+        reset(); ortho(3.3, elevation, (0, 0, z))
+        build(Group((0, 0, 0), -14 if name == "hotdog" else 0))
+        save(render((400, 400), True), f"snack_{name}")
+
+
 def do_car_map():
     """월드맵용: 16방향(0=화면 아래쪽을 봄, 반시계로 22.5도씩)"""
     atlas([car_frame(256, LAYOUT["elevation"], i * 22.5, 3.6, .7, spin=i) for i in range(16)], 4, "car_map")
@@ -1158,10 +1304,10 @@ def do_shop_car(name):
 
 
 if __name__ == "__main__":
-    for target in [a for a in sys.argv[1:] if a in ("map", "villages", "car_map", "car_big", "car_side", "cast", "props", "room", "track", "race_props", "all") or a.startswith(("street:", "shop_car:"))]:
+    for target in [a for a in sys.argv[1:] if a in ("map", "villages", "car_map", "car_big", "car_side", "cast", "props", "room", "track", "race_props", "snackbar", "audience", "snacks", "all") or a.startswith(("street:", "shop_car:"))]:
         if target == "all":
-            do_map(); do_villages(); do_car_map(); do_car_big(); do_car_side(); do_cast(); do_props(); do_room(); do_track(); do_race_props()
-            for v in (*IDS, "plain"):
+            do_map(); do_villages(); do_car_map(); do_car_big(); do_car_side(); do_cast(); do_props(); do_room(); do_track(); do_race_props(); do_snackbar(); do_audience(); do_snacks()
+            for v in (*IDS, "plain", "night"):
                 do_street(v)
             for name in SHOP:
                 do_shop_car(name)
@@ -1170,4 +1316,4 @@ if __name__ == "__main__":
         elif target.startswith("shop_car:"):
             do_shop_car(target[9:])
         else:
-            {"map": do_map, "villages": do_villages, "car_map": do_car_map, "car_big": do_car_big, "car_side": do_car_side, "cast": do_cast, "props": do_props, "room": do_room, "track": do_track, "race_props": do_race_props}[target]()
+            {"map": do_map, "villages": do_villages, "car_map": do_car_map, "car_big": do_car_big, "car_side": do_car_side, "cast": do_cast, "props": do_props, "room": do_room, "track": do_track, "race_props": do_race_props, "snackbar": do_snackbar, "audience": do_audience, "snacks": do_snacks}[target]()

@@ -1,5 +1,5 @@
 extends Node
-## 저장되는 상태(autoload `GameState`): 코인, 별 스티커, 열린 마을, 내 자동차들과 꾸미기, 시작 의식, 깬 미션, 트로피.
+## 저장되는 상태(autoload `GameState`): 코인, 별 스티커, 열린 마을, 내 자동차들과 꾸미기, 먹은 간식, 시작 의식, 깬 미션, 트로피.
 ## 값은 아래 함수로만 바꾼다. 바뀔 때마다 바로 저장하고 `changed`를 보낸다.
 
 signal changed
@@ -7,6 +7,7 @@ signal changed
 const World := preload("res://data/world_data.gd")
 const Missions := preload("res://data/mission_data.gd")
 const Cars := preload("res://data/car_data.gd")
+const Snacks := preload("res://data/snack_data.gd")
 const SaveStore := preload("res://scripts/save_store.gd")
 
 var coins := 0
@@ -15,6 +16,7 @@ var unlocked: Array[String] = []
 var garage := {Cars.FIRST_CAR: Cars.PLAIN.duplicate()}     # 가진 자동차 id → 꾸민 모습{"color", "sticker", "wheel"}
 var car := Cars.FIRST_CAR                # 지금 타는 자동차
 var items: Array[String] = []            # 코인으로 산 꾸미기("wheel/star" 꼴)
+var snacks := {}                         # 먹어 본 간식 id → 먹은 횟수(도감)
 var car_color: String:                   # 지금 타는 자동차의 색
 	get:
 		return garage[car].color
@@ -77,12 +79,33 @@ func buy_car(id: String) -> Dictionary:
 	garage[id] = Cars.PLAIN.merged({"color": want.color}, true)
 	car = id
 	result.ok = true
-	if not is_unlocked(Cars.OPENS):
-		result.opened = Cars.OPENS
-		unlocked.append(Cars.OPENS)
-		to_celebrate = Cars.OPENS
+	result.opened = _open(Cars.OPENS)
 	_commit()
 	return result
+
+
+## 간식을 사서 먹는다. first는 처음 먹어 본 간식인지. 처음 사 먹으면 다음 마을이 열린다.
+func eat_snack(id: String) -> Dictionary:
+	var result := {"ok": false, "first": false, "opened": ""}
+	var want := Snacks.find(id)
+	if want.is_empty() or coins < want.price:
+		return result
+	coins -= want.price
+	result.ok = true
+	result.first = not snacks.has(id)
+	snacks[id] = snacks.get(id, 0) + 1
+	result.opened = _open(Snacks.OPENS)
+	_commit()
+	return result
+
+
+## 마을을 열고 월드맵에서 축하하게 한다. 이미 열려 있으면 빈 글. 저장은 부른 쪽이 한다.
+func _open(id: String) -> String:
+	if is_unlocked(id):
+		return ""
+	unlocked.append(id)
+	to_celebrate = id
+	return id
 
 
 func ride(id: String) -> void:
@@ -146,10 +169,8 @@ func clear_mission(village: String, mission: String) -> Dictionary:
 		reward.trophy = trophy
 		trophies.append(trophy)
 	var next := World.index_of(village) + 1
-	if next_mission(village).is_empty() and next < World.VILLAGES.size() and not is_unlocked(World.VILLAGES[next].id):
-		reward.opened = World.VILLAGES[next].id
-		unlocked.append(reward.opened)
-		to_celebrate = reward.opened
+	if next_mission(village).is_empty() and next < World.VILLAGES.size():
+		reward.opened = _open(World.VILLAGES[next].id)
 	_commit()
 	return reward
 
@@ -183,6 +204,12 @@ func load_game() -> void:
 			if v.id in saved and not is_unlocked(v.id):
 				unlocked.append(v.id)
 	_load_cars(data)
+	snacks = {}
+	var eaten: Variant = data.get("snacks")
+	if eaten is Dictionary:
+		for entry in Snacks.SNACKS:
+			if _count(eaten.get(entry.id)) > 0:
+				snacks[entry.id] = _count(eaten[entry.id])
 	intro_done = data.get("intro_done") is bool and data.intro_done
 	cleared = []
 	var done: Variant = data.get("cleared")
@@ -234,7 +261,7 @@ func _load_cars(data: Dictionary) -> void:
 func _commit() -> void:
 	SaveStore.write(JSON.stringify({
 		"version": 1, "coins": coins, "stickers": stickers, "unlocked": unlocked, "car_color": car_color,
-		"intro_done": intro_done, "cleared": cleared, "trophies": trophies, "garage": garage, "car": car, "items": items,
+		"intro_done": intro_done, "cleared": cleared, "trophies": trophies, "garage": garage, "car": car, "items": items, "snacks": snacks,
 		"to_celebrate": to_celebrate}))
 	changed.emit()
 

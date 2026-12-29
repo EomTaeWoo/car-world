@@ -1,4 +1,4 @@
-extends "res://scripts/tuning_room.gd"
+extends "res://scripts/shop_room.gd"
 ## 꾸미기 가게: 지금 타는 자동차의 색, 스티커, 바퀴를 바꾼다. 아직 사지 않은 것은 먼저 입혀 보고 값을 누르면 산다.
 
 const TAB := Vector2(340, 190)
