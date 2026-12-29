@@ -4,8 +4,9 @@ extends "res://scripts/quiz.gd"
 
 const NumberCard := preload("res://scripts/number_card.gd")
 const Cars := preload("res://data/car_data.gd")
+const NUMBERS: Array[String] = ["하나", "둘", "셋", "넷", "다섯"]
 const LINE := 515.0                      # 칠판에서 바퀴가 닿는 줄
-const STEP := 0.45                       # 함께 셀 때 하나에 걸리는 시간(초)
+const STEP := 0.6                        # 함께 셀 때 하나에 걸리는 시간(초)
 
 var things: Array[Node2D] = []
 var counted: Array[int] = []             # 센 차례대로 things의 번호
@@ -107,6 +108,7 @@ func _touch(i: int) -> void:
 func _mark(i: int) -> void:
 	counted.append(i)
 	Sound.play("bubble")
+	Sound.speak(NUMBERS[counted.size() - 1])
 	_marks.queue_redraw()
 	var hop := create_tween()
 	hop.tween_property(things[i], "position:y", LINE - 34.0, 0.12).set_ease(Tween.EASE_OUT)

@@ -66,7 +66,8 @@ func offer(price: int) -> void:
 func too_short() -> void:
 	Sound.play("wrong")
 	buy_button.shake()
-	bubble.popup(say_at, [COIN, earn_button.picture], "코인을 더 모아 와요!", 0.0, say_lean)
+	car.surprise()
+	bubble.popup(say_at, [COIN, earn_button.picture], "코인을 더 모아 오세요!", 0.0, say_lean)
 	earn_button.show()
 
 

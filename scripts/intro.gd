@@ -13,7 +13,7 @@ const Burst := preload("res://scripts/burst.gd")
 const HOME := preload("res://assets/sprites/home.webp")
 const GROUND := 965.0
 const FRIENDS := {"friend_bus": 975.0, "friend_fire": 1330.0, "friend_police": 1680.0}
-const HELLO: Array[String] = ["안녕!", "반가워!", "우리 친구 하자!"]
+const HELLO: Array[String] = ["안녕!", "만나서 반가워!", "우리 친구 하자!"]
 
 var step := ""                           # color → friends → garage
 var ready_for_next := false              # ▶ 버튼을 누를 수 있는지
@@ -112,6 +112,7 @@ func _get_garage() -> void:
 	var drop := create_tween()
 	drop.tween_property(home, "position:y", 540.0, 0.7).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
 	await drop.finished
+	car.surprise()
 	Sound.play("success")
 	Burst.fire(self, Vector2(1180, 420), 48)
 	car.drive_to(1180.0, 0.9)

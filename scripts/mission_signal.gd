@@ -58,6 +58,7 @@ func _push() -> void:
 		early += 1
 		Sound.play("wrong")
 		button.shake()
+		car.surprise()
 		say(preload("res://assets/sprites/signal_red.svg"), "초록불까지 기다려요!")
 		if _again < Data.SIGNAL_WAIT_LIMIT:      # 신호를 다시 기다린다
 			_again += 1

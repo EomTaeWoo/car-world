@@ -85,6 +85,7 @@ func choose(b: PictureButton) -> void:
 	if b.get_meta("value") != target:
 		Sound.play("wrong")
 		b.shake()
+		guide.surprise()
 		misses += 1
 		if misses >= Data.QUIZ_HELP:
 			for c in choices:

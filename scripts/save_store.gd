@@ -5,24 +5,24 @@ extends RefCounted
 static var key := "car-world.save"   # 테스트는 다른 이름으로 바꿔 진짜 저장을 건드리지 않는다
 
 
-static func read() -> String:
+static func read(name := key) -> String:
 	if OS.has_feature("web"):
 		var got: Variant = JavaScriptBridge.eval(
-			"(function(){try{return localStorage.getItem(%s)||''}catch(e){return ''}})()" % JSON.stringify(key), true)
+			"(function(){try{return localStorage.getItem(%s)||''}catch(e){return ''}})()" % JSON.stringify(name), true)
 		return got if got is String else ""
-	if not FileAccess.file_exists(_path()):
+	if not FileAccess.file_exists(_path(name)):
 		return ""
-	return FileAccess.get_file_as_string(_path())
+	return FileAccess.get_file_as_string(_path(name))
 
 
-static func write(text: String) -> void:
+static func write(text: String, name := key) -> void:
 	if OS.has_feature("web"):
-		JavaScriptBridge.eval("try{localStorage.setItem(%s,%s)}catch(e){}" % [JSON.stringify(key), JSON.stringify(text)], true)
+		JavaScriptBridge.eval("try{localStorage.setItem(%s,%s)}catch(e){}" % [JSON.stringify(name), JSON.stringify(text)], true)
 		return
-	var file := FileAccess.open(_path(), FileAccess.WRITE)
+	var file := FileAccess.open(_path(name), FileAccess.WRITE)
 	if file:
 		file.store_string(text)
 
 
-static func _path() -> String:
-	return "user://%s.json" % key
+static func _path(name: String) -> String:
+	return "user://%s.json" % name

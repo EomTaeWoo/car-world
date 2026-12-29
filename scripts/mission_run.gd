@@ -30,11 +30,13 @@ func _start() -> void:
 	button.pulse = false
 	say(preload("res://assets/sprites/icon_press.svg"), "톡톡 누르면 달려요!")
 	await wait(0.9)
-	for n in ["3", "2", "1"]:
+	for n: String in ["3", "2", "1"]:
 		_count = n
+		Sound.speak({"3": "셋", "2": "둘", "1": "하나"}[n])
 		Sound.play("beep")
 		await wait(0.65)
 	_count = "출발!"
+	Sound.speak(_count)
 	Sound.play("go")
 	started = true
 	button.pulse = true
