@@ -22,6 +22,7 @@ func popup(at: Vector2, with: Array[Texture2D], words: String, seconds := 0.0, s
 	position = at
 	pictures = with
 	text = words
+	Sound.speak(words)               # 글을 못 읽는 아이도 알 수 있게 늘 소리로도 말한다
 	lean = shift
 	show()
 	queue_redraw()

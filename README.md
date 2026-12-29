@@ -2,7 +2,7 @@
 
 3세 이상 아이가 자동차를 타고 마을 5개를 돌아다니는 놀이 게임입니다. Godot 4.3 / GDScript, 1920x1080, 터치 우선.
 
-## 지금 되는 것 (단계 5까지)
+## 지금 되는 것 (단계 6까지)
 
 - 시작 의식: 내 자동차 색 고르기 → 친구 자동차와 인사 → 내 차고 받기
 - 정비소마을 미션 3종: 타이어 끼우기, 기름 넣기, 세차하기. 틀려도 벌칙 없이 다시 합니다
@@ -15,11 +15,14 @@
 - 짧은 영상: 자동차들이 춤추고 달리는 24초 애니메이션. 언제든 건너뛸 수 있습니다
 - 공부마을 미션 3종: 숫자 세기, 색깔과 모양, 표지판. 틀려도 벌칙 없이 다시 고르고, 표지판을 맞히면 뜻을 그림으로 보여 줍니다
 - 마을 5개를 모두 깨면 친구 자동차들이 폭죽과 함께 축하하고 모은 별 스티커를 세어 줍니다
+- 마을마다 다른 배경음악과 음성 안내. 말풍선에 나오는 문장은 모두 소리로도 들려주고, 안내자를 누르면 다시 말합니다
+- 자동차 표정: 기쁨, 놀람, 졸림. 20초 동안 가만히 두면 졸다가 화면을 누르면 깜짝 깹니다
+- 부모님 설정: 음악과 음성을 따로 끄고, 기록을 지우고 처음부터 다시 할 수 있습니다
 - 바다 위 섬 월드맵: 정비소마을 → 레이싱마을 → 튜닝마을 → 자동차극장 → 공부마을
 - 열린 마을을 누르면 자동차가 길을 따라 달려가 마을로 들어갑니다. 잠긴 마을은 흔들리며 그림 말풍선으로 안내합니다
 - 코인·별 스티커·트로피·열린 마을·깬 미션·자동차와 꾸미기·간식 도감을 브라우저(localStorage)에 저장합니다
 
-소리와 그림 마감, 배포는 다음 단계입니다([개발 계획](docs/02-development-plan.md)). 보상과 미션 수치는 `data/mission_data.gd`, 자동차와 꾸미기 값은 `data/car_data.gd`, 간식 값은 `data/snack_data.gd`에 있습니다.
+코인 밸런스와 배포는 다음 단계입니다([개발 계획](docs/02-development-plan.md)). 보상과 미션 수치는 `data/mission_data.gd`, 자동차와 꾸미기 값은 `data/car_data.gd`, 간식 값은 `data/snack_data.gd`에 있습니다.
 
 ## 조작
 
@@ -28,6 +31,9 @@
 | 마을 가기 | 마을 누르기 | 화살표로 고르고 Enter |
 | 뒤로 가기 | 왼쪽 위 화살표 | Esc / Backspace |
 | 소리 끄기·켜기 | 오른쪽 위 스피커 | M |
+| 부모님 설정 열기 | 월드맵의 톱니바퀴를 2초 누르고 있기 | |
+| 처음부터 다시 하기 | 부모님 설정에서 빨간 버튼을 3초 누르고 있기 | |
+| 안내 다시 듣기 | 안내자 누르기 | |
 | 미션 고르기 | 그림 카드 누르기 | 화살표와 Enter |
 | 타이어 끼우기 | 똑같은 타이어 누르기 | 화살표와 Enter |
 | 기름 넣기 | 큰 버튼을 누르고 있기 (톡톡 눌러도 됨) | Space를 누르고 있기 |
@@ -53,6 +59,7 @@ godot --headless --fixed-fps 60 --path . res://tests/stage2_flow.tscn         # 
 godot --headless --fixed-fps 60 --path . res://tests/stage3_flow.tscn         # 자동차 사기 → 꾸미기 → 골라 타기 → 자동차극장 해금
 godot --headless --fixed-fps 60 --path . res://tests/stage4_flow.tscn         # 영상 → 간식 사 먹기 → 도감 → 공부마을 해금
 godot --headless --fixed-fps 60 --path . res://tests/stage5_flow.tscn         # 숫자 세기 → 색깔과 모양 → 표지판 → 마을 5개 축하
+godot --headless --fixed-fps 60 --path . res://tests/stage6_flow.tscn         # 음악 → 음성 → 소리 끄기 → 표정 → 부모님 설정
 OUT_DIR=/tmp xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 1920x1080 res://tests/stage0_screenshots.tscn
 mkdir -p build/web && godot --headless --path . --export-release "Web" build/web/index.html
 ```
@@ -69,8 +76,16 @@ python tools/art/build_3d.py villages --preview --out /tmp/preview   # 빠른 �
 python tools/art/build_3d.py all              # assets/sprites에 저장
 ```
 
+## 소리 만들기
+
+- 배경음악은 `tools/audio/build_music.py`에 적은 가락을 합성한 것입니다. 고친 뒤 다시 실행하면 `assets/music/`에 저장됩니다.
+- 음성 문장은 `data/voice_lines.json`에 있고, `tools/audio/build_voice.py`가 `assets/voice/`에 만듭니다. 말풍선 문장을 바꾸거나 더하면 여기도 고쳐야 합니다(빠지면 테스트가 알려 줍니다).
+- **가족 목소리로 바꾸기**: [음성 문장 목록](docs/04-voice-lines.md)을 보고 녹음해, 같은 이름의 `.ogg`로 덮어쓰면 됩니다.
+
 ## 크레딧
 
 - 글꼴: [Pretendard](https://github.com/orioncactus/pretendard) SemiBold, SIL Open Font License 1.1 ([전문](assets/fonts/Pretendard-LICENSE.txt))
 - 그림: 이 저장소에서 직접 제작 (`tools/art/build_3d.py`, `assets/sprites/*.svg`)
 - 효과음: 이 저장소에서 직접 합성 (`data/sound_data.gd`)
+- 배경음악: 이 저장소에서 직접 작곡하고 합성 (`tools/audio/build_music.py`)
+- 음성 안내: 사람이 녹음한 것이 아니라 [Supertonic 3](https://github.com/supertone-inc/supertonic)(Supertone Inc., 모델 라이선스 OpenRAIL-M)로 만든 합성음입니다. 모델은 이 저장소에 넣지 않았습니다

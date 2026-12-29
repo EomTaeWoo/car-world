@@ -8,6 +8,8 @@ const Cars := preload("res://data/car_data.gd")
 const Snacks := preload("res://data/snack_data.gd")
 const Burst := preload("res://scripts/burst.gd")
 const Finale := preload("res://scripts/finale.gd")
+const Movie := preload("res://scripts/movie.gd")
+const Parents := preload("res://scripts/parents.gd")
 const Intro := preload("res://scripts/intro.gd")
 const MAP := preload("res://scenes/world_map.tscn")
 const VILLAGE := preload("res://scenes/village.tscn")
@@ -19,6 +21,7 @@ var place := ""                          # intro / map / village / mission(미�
 var screen: Node2D                       # 지금 화면
 var village_id := ""                     # 지금 있는 마을
 var switching := false
+var parents: Parents                     # 부모님 설정 창
 
 @onready var hud: Control = $HUD/Bar
 @onready var veil: ColorRect = $Cover/Veil
@@ -26,6 +29,7 @@ var switching := false
 
 func _ready() -> void:
 	hud.back_pressed.connect(go_back)
+	hud.parents_opened.connect(_open_parents)
 	get_viewport().size_changed.connect(_fit)
 	if GameState.intro_done and GameState.finale_waiting():
 		_show("finale", _make_finale())     # 축하를 보기 전에 껐다
@@ -51,6 +55,9 @@ func in_village() -> bool:
 
 
 func go_back() -> void:
+	if is_instance_valid(parents):
+		parents.queue_free()
+		return
 	match place:
 		"mission":
 			go_village(village_id)
@@ -72,6 +79,17 @@ func go_village(id: String) -> void:
 
 func go_mission(id: String) -> void:
 	_switch("mission", _make_mission.bind(id))
+
+
+func _open_parents() -> void:
+	if is_instance_valid(parents) or switching or place != "map":
+		return
+	parents = Parents.new()
+	parents.reset_chosen.connect(func() -> void:
+		parents.queue_free()
+		GameState.reset()
+		_switch("intro", _make_intro))
+	$HUD.add_child(parents)
 
 
 func _make_intro() -> Node2D:
@@ -138,9 +156,19 @@ func _switch(where: String, make: Callable) -> void:
 func _show(where: String, next: Node2D) -> void:
 	place = where
 	screen = next
+	Sound.hush()
+	Sound.music(_music(where, next))
+	hud.set_parents_visible(where == "map")
 	add_child(next)
 	_fit()
 	hud.set_back_visible(where in ["village", "mission", "finale"])
+
+
+## 화면마다 흐르는 음악: 마을과 그 안의 미션·가게는 마을의 곡, 나머지는 월드맵의 곡. 영상은 제 음악이 있다.
+func _music(where: String, next: Node2D) -> String:
+	if next is Movie:
+		return ""
+	return village_id if where in ["village", "mission"] else "map"
 
 
 func _fit() -> void:
@@ -156,6 +184,7 @@ func _reward(mission: Node2D, id: String) -> void:
 	var reward := GameState.clear_mission(village_id, id)
 	hud.expect(reward.coins, reward.stickers)
 	Sound.play("success")
+	Sound.speak("참 잘했어요!")
 	var center := screen.position + World.SIZE / 2.0 + Vector2(0, -60)
 	for at: Vector2 in [Vector2(0, 0), Vector2(-520, 120), Vector2(520, 120)]:
 		Burst.fire($HUD, center + at, 30)

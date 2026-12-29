@@ -82,6 +82,7 @@ func choose(b: PictureButton) -> void:
 	if b.get_meta("shape") != target:
 		Sound.play("wrong")
 		b.shake()
+		guide.surprise()
 		say(tire(target), "이 타이어를 찾아 줘요!")
 		return
 	_busy = true
@@ -104,6 +105,7 @@ func choose(b: PictureButton) -> void:
 	_fit_size(_front)
 	_body.frame = 1
 	Sound.play("fit")
+	Sound.speak("딩동댕!")
 	Sound.play("horn")
 	Burst.fire(self, _car.position + Vector2(0, -260), 18, 650.0)
 	bubble.dismiss()

@@ -139,6 +139,13 @@ func dress(kind: String, id: String) -> void:
 		_commit()
 
 
+## 처음부터 다시: 모든 기록을 지운다(부모님 설정에서만 부른다)
+func reset() -> void:
+	SaveStore.write("")
+	current_village = World.FIRST_VILLAGE
+	load_game()
+
+
 func finish_intro() -> void:
 	intro_done = true
 	_commit()

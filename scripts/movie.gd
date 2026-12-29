@@ -139,6 +139,7 @@ func _cast(at: Array[Vector2], how_big: float) -> void:
 func _process(delta: float) -> void:
 	if done:
 		return
+	Idle.stay_awake()
 	_music -= delta
 	if _music <= 0.0:
 		_music += Snacks.MUSIC_TIME

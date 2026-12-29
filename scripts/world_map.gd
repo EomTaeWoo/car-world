@@ -68,6 +68,8 @@ func choose(id: String) -> void:
 	Sound.play("tap")
 	travelling = true
 	if id != GameState.current_village:
+		Sound.play("engine")
+	if id != GameState.current_village:
 		_route = World.route(GameState.current_village, id)
 		var length := _route.get_baked_length()
 		var time := maxf(World.CAR_MIN_TIME, length / World.CAR_SPEED)

@@ -10,6 +10,7 @@ const Decor := preload("res://scripts/car_decor.gd")
 const PAINT := preload("res://scripts/car_paint.gdshader")
 const HAPPY_FRAME := 4
 const IDLE_FRAME := 0
+const MOODS := ["wow", "sleepy"]         # <이름>_mood 그림의 칸 순서
 const BIG_ELEVATION := 14.0              # 마을용 그림의 카메라 각도와 자동차가 돌아선 각도(도)
 const BIG_TURN := 38.0
 const BIG_UNIT := 159.0                  # 모델 1단위를 보여 줄 크기(px). 종류가 달라도 같은 크기로 보인다
@@ -30,6 +31,9 @@ var _model := ""
 var _time := 0.0
 var _roll := 0.0
 var _happy := 0.0
+var _wow := 0.0
+var _sheet := ""                         # 지금 붙인 그림(big 또는 mood)
+var _file := ""
 var _lift := 0.0                         # 점프 높이
 var _jump: Tween
 
@@ -39,8 +43,6 @@ func _init(use_big := false) -> void:
 
 
 func _ready() -> void:
-	_sprite.hframes = 3 if big else 4
-	_sprite.vframes = 2 if big else 4
 	var paint := ShaderMaterial.new()
 	paint.shader = PAINT
 	_sprite.material = paint
@@ -48,14 +50,19 @@ func _ready() -> void:
 	add_child(_sprite)
 	_repaint()
 	GameState.changed.connect(_repaint)
+	Idle.woke.connect(func() -> void:
+		if _sheet == "mood":
+			surprise(0.6))
 
 
 func _process(delta: float) -> void:
 	_time += delta
 	_happy = maxf(0.0, _happy - delta)
+	_wow = maxf(0.0, _wow - delta)
+	var asleep := big and is_asleep()
 	var bounce := 0.0
 	var tilt := 0.0
-	var squash := 1.0 + sin(_time * 3.0) * 0.012
+	var squash := 1.0 + (sin(_time * 1.6) * 0.03 if asleep else sin(_time * 3.0) * 0.012)
 	if speed > 0.0:
 		bounce = absf(sin(_time * 11.0)) * (12.0 if big else 6.0)
 		tilt = sin(_time * 11.0) * 0.025
@@ -68,10 +75,15 @@ func _process(delta: float) -> void:
 		_sprite.frame = direction_frame(heading)
 		_decor.turn = _sprite.frame * TAU / 16.0
 	elif _happy > 0.0:
+		_show_sheet("big")
 		_sprite.frame = HAPPY_FRAME
+	elif _wow > 0.0 or asleep:
+		_show_sheet("mood")
+		_sprite.frame = MOODS.find(mood())
 	else:
+		_show_sheet("big")
 		_sprite.frame = int(_roll / WHEEL_ADVANCE) % WHEEL_FRAMES if speed > 0.0 else IDLE_FRAME
-	frames_seen[_sprite.frame] = true
+	frames_seen[_sprite.frame if _sheet != "mood" else mood()] = true
 	_decor.roll = _roll
 	_decor.queue_redraw()
 	queue_redraw()
@@ -83,6 +95,9 @@ func _draw() -> void:
 	for ring in 4:
 		draw_set_transform(Vector2(0, -8 if big else -4), 0.0, Vector2(1.0, 0.2 if big else 0.5))
 		draw_circle(Vector2.ZERO, width * (1.0 - ring * 0.12) * fade, Color(0.25, 0.2, 0.1, 0.09))
+	draw_set_transform(Vector2.ZERO)
+	if mood() == "sleepy":
+		Idle.draw_zzz(self, Vector2(120, -270), _time)
 
 
 ## 화면 방향 → 16방향 그림 번호. 0은 화면 아래(앞모습)이고 오른쪽 방향으로 돈다.
@@ -93,6 +108,7 @@ static func direction_frame(direction: Vector2) -> int:
 
 ## 화면 밖에서 달려오거나 떠날 때
 func drive_to(x: float, seconds: float) -> Tween:
+	Sound.play("engine")
 	speed = maxf(200.0, absf(x - position.x) / seconds)
 	var tween := create_tween()
 	tween.tween_property(self, "position:x", x, seconds).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -105,14 +121,40 @@ func smile(seconds: float) -> void:
 	_happy = maxf(_happy, seconds)
 
 
+## 깜짝 놀란 얼굴로 살짝 튀어 오른다
+func surprise(seconds := 0.9) -> void:
+	_happy = 0.0
+	_wow = seconds
+	Sound.play("wow")
+	_hop(34.0)
+
+
+## 지금 얼굴: 보통은 빈 글, happy, wow, sleepy
+func mood() -> String:
+	if _happy > 0.0:
+		return "happy"
+	if _wow > 0.0:
+		return "wow"
+	return "sleepy" if big and is_asleep() else ""
+
+
+## 아무도 놀아 주지 않으면 존다. 달리는 중이거나 가게에 진열된 자동차는 졸지 않는다.
+func is_asleep() -> bool:
+	return Idle.asleep and speed == 0.0 and look.is_empty() and tint.a == 0.0
+
+
 ## 기뻐서 폴짝 뛰고 빵빵
 func cheer() -> void:
 	_happy = 0.9
 	Sound.play("horn")
+	_hop(70.0 if big else 30.0)
+
+
+func _hop(height: float) -> void:
 	if _jump:
 		_jump.kill()
 	_jump = create_tween()
-	_jump.tween_property(self, "_lift", 70.0 if big else 30.0, 0.18).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	_jump.tween_property(self, "_lift", height, 0.18).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
 	_jump.tween_property(self, "_lift", 0.0, 0.42).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BOUNCE)
 
 
@@ -134,16 +176,28 @@ func _repaint() -> void:
 	var paint := _sprite.material as ShaderMaterial
 	if now.car != _model:
 		_model = now.car
-		_load_model(paint)
+		_load_model()
 	paint.set_shader_parameter("paint", tint if tint.a > 0.0 else Cars.paint(now.color))
 	_decor.wear(now)
 
 
-func _load_model(paint: ShaderMaterial) -> void:
+## 그림판을 바꿔 끼운다: map(16방향), big(달리기·기쁨), mood(놀람·졸림)
+func _show_sheet(kind: String) -> void:
+	if kind == _sheet:
+		return
+	_sheet = kind
+	_sprite.frame = 0
+	_sprite.texture = load("res://assets/sprites/%s_%s.webp" % [_file, kind])
+	(_sprite.material as ShaderMaterial).set_shader_parameter("mask", load("res://assets/sprites/%s_%s_mask.webp" % [_file, kind]))
+	_sprite.hframes = {"map": 4, "big": 3, "mood": 2}[kind]
+	_sprite.vframes = {"map": 4, "big": 2, "mood": 1}[kind]
+
+
+func _load_model() -> void:
 	var kind := "big" if big else "map"
-	var file := "car_%s" % kind if _model == Cars.FIRST_CAR else "%s_%s" % [_model, kind]
-	_sprite.texture = load("res://assets/sprites/%s.webp" % file)
-	paint.set_shader_parameter("mask", load("res://assets/sprites/%s_mask.webp" % file))
+	_file = "car" if _model == Cars.FIRST_CAR else _model
+	_sheet = ""
+	_show_sheet(kind)
 	var shape: Dictionary = Cars.SHAPES.data[_model]
 	var unit: float = _sprite.texture.get_width() / _sprite.hframes / (shape.view if big else shape.map_view)
 	_sprite.scale = Vector2.ONE * (BIG_UNIT if big else MAP_UNIT) / unit

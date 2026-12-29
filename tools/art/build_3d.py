@@ -540,9 +540,19 @@ def wheels(g, spin=0.0, simple=False, x=.84, ys=(-.78, .78), missing=0):
 
 
 def face(g, happy=False, simple=False):
+    """happy: False 보통, True 기쁨, "wow" 놀람, "sleepy" 졸림"""
+    wow, sleepy, happy = happy == "wow", happy == "sleepy", happy is True
     for k in (-1, 1):
         ex = k * .44
-        if happy:
+        if sleepy:                   # 감은 눈: 아래로 굽은 선
+            g.tube([(ex + .2 * math.cos(t), -1.38 + .12 * abs(math.cos(t)), .88 - .12 * math.sin(t)) for t in [math.pi * i / 12 for i in range(13)]], .04, "2E2836")
+        elif wow:                    # 동그랗게 커진 눈과 올라간 눈썹
+            g.blob((ex, -1.22, .92), (.31, .17, .35), "FFFFFF", rough=.2, bump=0)
+            g.blob((ex - k * .02, -1.37, .92), (.14, .07, .165), "4A7FC0", rough=.2, bump=0)
+            g.blob((ex - k * .02, -1.4, .92), (.1, .055, .12), "1D1824", rough=.2, bump=0)
+            g.blob((ex - k * .02 + .045, -1.45, .98), (.045, .02, .05), "FFFFFF", glow=.8, bump=0)
+            g.tube([(ex + .17 * math.cos(t), -1.24, 1.32 + .07 * math.sin(t)) for t in [math.pi * i / 8 for i in range(9)]], .032, "2E2836")
+        elif happy:
             g.tube([(ex + .2 * math.cos(t), -1.38 + .12 * abs(math.cos(t)), .82 + .2 * math.sin(t)) for t in [math.pi * i / 12 for i in range(13)]], .045, "2E2836")
         else:
             g.blob((ex, -1.22, .88), (.27, .16, .3), "FFFFFF", rough=.2, bump=0)
@@ -552,7 +562,11 @@ def face(g, happy=False, simple=False):
                 g.blob((ex - k * .04 + .05, -1.42, .97), (.05, .02, .06), "FFFFFF", glow=.8, bump=0)
         if not simple:
             g.blob((k * .66, -1.2, .56), (.13, .09, .085), "FF8FA8", bump=0)
-    if not simple:
+    if wow or sleepy:                # 동그란 입, 졸리면 작게
+        k = 1 if wow else .55
+        g.blob((0, -1.35, .55), (.13 * k, .06, .16 * k), "5A1F2A", bump=0)
+        g.blob((0, -1.395, .55 - .07 * k), (.08 * k, .025, .05 * k), "FF7F8F", bump=0)
+    elif not simple:
         pts = [(.3 * math.cos(math.pi + math.pi * i / 14), (.3 if happy else .24) * math.sin(math.pi + math.pi * i / 14)) for i in range(15)]
         g.flat(pts, (0, -1.33, .68), .025, "5A1F2A", (90, 0, 0), curved=False, bevel=.025, bump=0)
         g.blob((0, -1.37, .52 if not happy else .48), (.14, .03, .07), "FF7F8F", bump=0)
@@ -835,7 +849,8 @@ def do_villages():
         save(render((1280, 1100), True), f"village_{vid}")
 
 
-SKY = {"plain": ("8FD6FF", "FFF6E0"), "garage": ("FFD9A0", "FFF3DC"), "racing": ("8FD6FF", "E8F8FF"), "tuning": ("C9A8FF", "F6EAFF"), "cinema": ("141B52", "5A4FA8"), "night": ("141B52", "5A4FA8"), "study": ("9BE0D0", "F2FFE8")}
+THEME = {"garage": ("FF8A2E", "FFF1D6"), "racing": ("F04A3C", "FFFFFF"), "tuning": ("9B4DE0", "FFD1F0"), "cinema": ("3D55C8", "FFD93D"), "study": ("2F9A45", "FFF3B8")}
+SKY = {"plain": ("8FD6FF", "FFF6E0"), "garage": ("FFD9A0", "FFF3DC"), "racing": ("FFB3A6", "FFF0EA"), "tuning": ("C9A8FF", "F6EAFF"), "cinema": ("141B52", "5A4FA8"), "night": ("141B52", "5A4FA8"), "study": ("9BE0D0", "F2FFE8")}
 
 
 NIGHT = ("cinema", "night")
@@ -870,6 +885,19 @@ def do_street(vid):
         g.blob((x, y, -2), (r, r * .6, r * .42), "9AD84F", bump=.2)
     if vid in VILLAGES:             # plain은 건물 없는 거리(시작 의식)
         VILLAGES[vid](Group((0, 2.3, 0), 0, 1.4, g))
+    if vid in THEME:                # 마을 대표색: 길가 턱, 가로등, 꽃과 깃발 줄
+        a, b = THEME[vid]
+        for i in range(-16, 17):
+            g.box((i * .62, -1.62, .1), (.6, .2, .2), a if i % 2 else b, r=.05)
+        for x in (-5.35, -3.0, 3.0, 5.35):
+            g.cyl((x, .55, 1.35), .05, 2.7, "FFFFFF", r=.02); g.cyl((x, .55, .08), .15, .16, a)
+            g.blob((x, .55, 2.82), (.2, .2, .2), "FFF1C2", glow=1.4 if vid in NIGHT else .35, bump=0); g.blob((x, .55, 3.0), (.24, .24, .1), a)
+        for x0, x1 in ((-5.35, -3.0), (3.0, 5.35)):
+            pts = [(x0 + (x1 - x0) * t / 12, .55, 2.55 - 1.5 * (t / 12) * (1 - t / 12)) for t in range(13)]
+            g.tube(pts, .015, "FFFFFF")
+            for t in range(1, 12, 2):
+                x, y, z = pts[t]
+                g.flat([(-.14, 0), (.14, 0), (0, -.28)], (x, y - .03, z), .01, a if t % 4 == 1 else b, (90, 0, 0), curved=False, bevel=.012)
     if vid == "study":              # 학교: 둥근 시계와 깃발, 등교하는 자동차들
         h = Group((-.49, 3.42, 0), 0, 1.4, g)
         h.cyl((0, -.86, 1.12), .27, .1, "FFFFFF", rot=(80, 0, 0), r=.04); h.cyl((0, -.92, 1.13), .21, .06, "FFF6DC", rot=(80, 0, 0), r=.01)
@@ -882,7 +910,7 @@ def do_street(vid):
         tree(g, (x, y, 0), k, rng.choice(("4FAE3F", "5DBB45")), rng.choice((None, "F04A3C")))
     for i in range(26):
         x = rng.uniform(-9, 9)
-        flower(g, (x, rng.uniform(-6.3, -5.4) if i % 2 else rng.uniform(-1.2, -.6), 0), rng.choice(("FFFFFF", "FF8FC0", "FFB347", "C99BFF")), 1.6)
+        flower(g, (x, rng.uniform(-6.3, -5.4) if i % 2 else rng.uniform(-1.2, -.6), 0), rng.choice((*THEME[vid], "FFFFFF") if vid in THEME else ("FFFFFF", "FF8FC0", "FFB347", "C99BFF")), 1.6)
     for x in (-6.6, -5.1, 5.2, 6.8):
         bush(g, (x, .2, 0), 1.6, "55B446", rng.choice(("FFFFFF", "FF8FC0")))
     for x, y, z, k in ((-8, 24, 7.0, 1.3), (7.5, 24, 7.6, 1.5), (17, 26, 6.4, 1.3), (-18, 26, 7.4, 1.4)):
@@ -1007,6 +1035,29 @@ def p_home(g):
         g.blob((k * 1.62, -1.05, .22), (.3, .28, .24), "55B446", bump=.5)
         for i in range(3):
             flower(g, (k * (1.45 + i * .2), -1.25 - (i % 2) * .1, .15), ("FFFFFF", "FF8FC0", "FFB347")[i], 1.5)
+
+
+MOODS = ("wow", "sleepy")
+
+
+def do_moods(name):
+    """놀란 얼굴과 졸린 얼굴 두 칸. 등장인물과 상점 자동차 모두"""
+    if name in CAST:
+        build, turn = CAST[name]
+        f = []
+        for m in MOODS:
+            reset(); ortho(4.2, 14, (0, 0, 1.05))
+            build(Group((0, 0, 0), turn), m)
+            f.append(render((640, 640), True))
+        sheet = Image.new("RGBA", (1280, 640))
+        for i, im in enumerate(f):
+            sheet.paste(im, (i * 640, 0))
+        save(sheet, f"{name}_mood")
+    elif name == "car":
+        atlas([car_frame(640, 14, 38, 3.7, .85, happy=m) for m in MOODS], 2, "car_mood")
+    else:
+        v = SHAPES[name]
+        atlas([car_frame(640, 14, 38, v["view"], v["lift"], SHOP[name], happy=m, spin=0) for m in MOODS], 2, f"{name}_mood")
 
 
 def do_props():
@@ -1343,15 +1394,19 @@ def do_shop_car(name):
 
 
 if __name__ == "__main__":
-    for target in [a for a in sys.argv[1:] if a in ("map", "villages", "car_map", "car_big", "car_side", "cast", "props", "room", "classroom", "track", "race_props", "snackbar", "audience", "snacks", "all") or a.startswith(("street:", "shop_car:"))]:
+    for target in [a for a in sys.argv[1:] if a in ("map", "villages", "car_map", "car_big", "car_side", "cast", "props", "room", "classroom", "track", "race_props", "snackbar", "audience", "snacks", "all") or a.startswith(("street:", "shop_car:", "moods:"))]:
         if target == "all":
             do_map(); do_villages(); do_car_map(); do_car_big(); do_car_side(); do_cast(); do_props(); do_room(); do_classroom(); do_track(); do_race_props(); do_snackbar(); do_audience(); do_snacks()
             for v in (*IDS, "plain", "night"):
                 do_street(v)
             for name in SHOP:
                 do_shop_car(name)
+            for name in ("car", *SHOP, *CAST):
+                do_moods(name)
         elif target.startswith("street:"):
             do_street(target[7:])
+        elif target.startswith("moods:"):
+            do_moods(target[6:])
         elif target.startswith("shop_car:"):
             do_shop_car(target[9:])
         else:

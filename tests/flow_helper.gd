@@ -108,6 +108,7 @@ func visit(id: String) -> void:
 
 
 func finish_test() -> void:
+	check(Sound.unspoken.is_empty(), "말풍선 문장마다 음성이 있다 %s" % str(Sound.unspoken))
 	SaveStore.write("")
 	print("결과: %s" % ("PASS" if failed == 0 else "FAIL %d" % failed))
 	get_tree().quit(1 if failed else 0)

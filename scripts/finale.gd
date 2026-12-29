@@ -50,6 +50,7 @@ func _ready() -> void:
 	next.hide()
 	add_child(next)
 	Sound.play("success")
+	Sound.speak(TITLE)
 	_play()
 
 
@@ -81,6 +82,7 @@ func _play() -> void:
 
 
 func _process(delta: float) -> void:
+	Idle.stay_awake()
 	_time += delta
 	for i in _friends.size():            # 차례로 들썩들썩
 		_friends[i].position.y = CAST.values()[i].y - maxf(0.0, sin(_time * 5.0 - i * 0.9)) * 38.0
