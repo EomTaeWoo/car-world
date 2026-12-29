@@ -1,8 +1,28 @@
-# car-world (자동차 월드)
+# 자동차 월드 (car-world)
 
-3세 이상 아이가 자동차를 타고 마을 5개를 돌아다니는 놀이 게임입니다. Godot 4.3 / GDScript, 1920x1080, 터치 우선.
+3세 이상 아이가 자동차를 타고 바다 위 섬의 마을 다섯 곳을 돌아다니는 놀이 게임입니다.
+타이어를 끼우고, 친구들과 달리고, 자동차를 꾸미고, 간식을 먹고, 숫자를 셉니다.
 
-## 지금 되는 것 (단계 6까지)
+**▶ 바로 하기: <https://eomtaewoo.github.io/car-world/>**
+
+폰은 가로로 들고, 소리를 켜 주세요. 설치나 가입 없이 폰·태블릿·PC 브라우저에서 됩니다(아이폰은 iOS 16.4 이상).
+
+![다섯 마을이 있는 월드맵](docs/images/map.webp)
+
+| | |
+|---|---|
+| ![정비소마을](docs/images/garage.webp) | ![타이어 끼우기](docs/images/tire.webp) |
+| ![달리기](docs/images/run.webp) | ![자동차 상점](docs/images/shop.webp) |
+| ![자동차극장](docs/images/cinema.webp) | ![숫자 세기](docs/images/count.webp) |
+
+## 아이가 혼자 해도 괜찮게
+
+- 틀려도 벌칙이 없고, 지는 일도 없습니다. 문제를 몇 번 틀리면 정답을 살짝 알려 줍니다
+- 글을 몰라도 됩니다. 안내는 모두 그림과 목소리로 나옵니다
+- 광고, 결제, 가입이 없습니다. 기록은 그 기기의 브라우저에만 저장됩니다
+- 부모님 설정과 기록 지우기는 꾹 누르고 있어야 열립니다
+
+## 놀거리
 
 - 시작 의식: 내 자동차 색 고르기 → 친구 자동차와 인사 → 내 차고 받기
 - 정비소마을 미션 3종: 타이어 끼우기, 기름 넣기, 세차하기. 틀려도 벌칙 없이 다시 합니다
@@ -21,8 +41,6 @@
 - 바다 위 섬 월드맵: 정비소마을 → 레이싱마을 → 튜닝마을 → 자동차극장 → 공부마을
 - 열린 마을을 누르면 자동차가 길을 따라 달려가 마을로 들어갑니다. 잠긴 마을은 흔들리며 그림 말풍선으로 안내합니다
 - 코인·별 스티커·트로피·열린 마을·깬 미션·자동차와 꾸미기·간식 도감을 브라우저(localStorage)에 저장합니다
-
-코인 밸런스와 배포는 다음 단계입니다([개발 계획](docs/02-development-plan.md)). 보상과 미션 수치는 `data/mission_data.gd`, 자동차와 꾸미기 값은 `data/car_data.gd`, 간식 값은 `data/snack_data.gd`에 있습니다.
 
 ## 조작
 
@@ -48,21 +66,63 @@
 | 색깔과 모양, 표지판 | 똑같은 그림 누르기 | 화살표와 Enter |
 | 빵빵 | 자동차 누르기 | |
 
-## 실행·테스트·빌드
+## 실행
+
+[Godot 4.3](https://godotengine.org/download/archive/4.3-stable/)이 필요합니다. 아래 `godot`은 받은 실행 파일입니다.
 
 ```sh
-godot --headless --path . --import                                            # 처음 한 번
-godot --path .                                                                # 실행
-godot --headless --fixed-fps 60 --path . res://tests/stage0_flow.tscn         # 단계 0 확인(PASS/FAIL, 종료 코드)
-godot --headless --fixed-fps 60 --path . res://tests/stage1_flow.tscn         # 시작 의식 → 미션 3종 → 해금을 끝까지 플레이
-godot --headless --fixed-fps 60 --path . res://tests/stage2_flow.tscn         # 달리기 → 신호등 출발 → 트로피 → 튜닝마을 해금
-godot --headless --fixed-fps 60 --path . res://tests/stage3_flow.tscn         # 자동차 사기 → 꾸미기 → 골라 타기 → 자동차극장 해금
-godot --headless --fixed-fps 60 --path . res://tests/stage4_flow.tscn         # 영상 → 간식 사 먹기 → 도감 → 공부마을 해금
-godot --headless --fixed-fps 60 --path . res://tests/stage5_flow.tscn         # 숫자 세기 → 색깔과 모양 → 표지판 → 마을 5개 축하
-godot --headless --fixed-fps 60 --path . res://tests/stage6_flow.tscn         # 음악 → 음성 → 소리 끄기 → 표정 → 부모님 설정
-OUT_DIR=/tmp xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 1920x1080 res://tests/stage0_screenshots.tscn
-mkdir -p build/web && godot --headless --path . --export-release "Web" build/web/index.html
+godot --headless --path . --import     # 처음 한 번
+godot --path .
 ```
+
+## 웹 빌드와 배포
+
+Godot의 Editor → Manage Export Templates에서 4.3 웹 템플릿을 먼저 받아 두세요.
+
+```sh
+mkdir -p build/web
+godot --headless --path . --export-release "Web" build/web/index.html
+python3 tools/web_postprocess.py build/web       # 압축, 로딩 화면, 가로 화면 안내
+python3 -m http.server 8000 -d build/web         # http://localhost:8000 에서 확인
+```
+
+`main`에 머지하면 GitHub Actions([deploy.yml](.github/workflows/deploy.yml))가 같은 방법으로 빌드해 GitHub Pages에 올립니다. PR에서는 빌드만 합니다.
+처음 한 번은 저장소의 **Settings → Pages → Source**를 **GitHub Actions**로 바꿔야 합니다.
+
+## 테스트
+
+실제 터치와 키 입력으로 끝까지 플레이해 보고 PASS/FAIL을 출력합니다. 하나라도 틀리면 종료 코드가 1입니다.
+
+```sh
+for n in 0 1 2 3 4 5 6; do
+  godot --headless --fixed-fps 60 --path . res://tests/stage${n}_flow.tscn
+done
+godot --headless --path . res://tests/stage7_balance.tscn
+```
+
+| 테스트 | 확인하는 것 |
+|---|---|
+| `stage0_flow` | 월드맵 이동, 잠긴 마을 안내, 소리 끄기, 저장 |
+| `stage1_flow` | 시작 의식, 정비소마을 미션 3종 |
+| `stage2_flow` | 달리기, 신호등 출발, 트로피 |
+| `stage3_flow` | 자동차 사기, 꾸미기, 골라 타기 |
+| `stage4_flow` | 영상, 간식, 도감 |
+| `stage5_flow` | 숫자 세기, 색깔과 모양, 표지판, 마을 5개 축하 |
+| `stage6_flow` | 음악, 음성, 표정, 부모님 설정 |
+| `stage7_balance` | 코인 밸런스 시뮬레이션 |
+
+`OUT_DIR=<폴더>`를 주고 화면이 있는 상태(`xvfb-run -a godot --rendering-driver opengl3 …`)로 돌리면 화면도 저장합니다.
+
+## 코인 밸런스
+
+| 버는 곳 | 코인 | 쓰는 곳 | 값 | 모두 사면 |
+|---|---|---|---|---|
+| 미션을 처음 깰 때 | 5 | 자동차 6대 | 10~35 | 125 |
+| 다시 할 때 | 3 | 꾸미기 13개 | 3~4 | 44 |
+| | | 간식 8종 | 1~5 | 21 |
+
+마을을 한 바퀴 돌면 40코인이 모여 자동차 1~2대와 간식을 살 수 있고, 모두 모으려면 미션을 50번쯤 더 합니다.
+수치는 `data/mission_data.gd`(보상), `data/car_data.gd`(자동차와 꾸미기), `data/snack_data.gd`(간식)에 있습니다. 바꾼 뒤에는 `stage7_balance`를 돌려 보세요.
 
 ## 그림 만들기
 
