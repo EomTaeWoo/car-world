@@ -3,9 +3,8 @@ extends RefCounted
 ## 글은 모두 data/voice_lines.json에 있는 문장이다.
 
 const NAME := "산책길"
-const LANE := 1010.0                     # 내 자동차가 달리는 길
-const FAR_LANE := 905.0                  # 친구들이 다니는 길
-const LAWN := 778.0                      # 꽃과 소품이 놓이는 잔디
+const Iso := preload("res://scripts/iso.gd")
+const SHAPES := preload("res://data/prop_shapes.json")      # 소품 그림의 크기와 바닥 자리(그리는 도구와 함께 쓴다)
 const FRIENDS := ["bus", "fire", "police"]
 const ROAM_SPEED := 190.0                # 친구들이 돌아다니는 빠르기(px/초)
 const TALK_GAP := 2.3                    # 대화 한마디가 보이는 시간(초)
@@ -21,8 +20,19 @@ const CHORES := {
 	"study": [{"kind": "pick", "thing": "book", "count": 3, "coins": 1, "words": "책을 주워 줘요!"}, {"kind": "water", "thing": "bloom", "count": 3, "coins": 1, "words": "꽃에 물을 줘요!"}],
 }
 const DONE_WORDS := {"pick": "다 주웠어요!", "water": "꽃이 예쁘게 피었어요!", "greet": "모두 인사했어요!"}
-const PICK_AT: Array[Vector2] = [Vector2(620, 1030), Vector2(1010, 965), Vector2(1330, 1035)]
-const FLOWER_AT: Array[float] = [560.0, 860.0, 1130.0]
+## 자리는 모두 타일 번호다(scripts/iso.gd)
+const STAND := Vector2(-3, 0.85)         # 내 자동차가 들어와 서는 곳
+const GUIDE_AT := Vector2(6, -3)
+const HERO_AT := Vector2(3.2, 0.2)       # 사건의 주인공
+const PICK_AT: Array[Vector2] = [Vector2(0, 4), Vector2(1, -3), Vector2(4, 1)]
+const FLOWER_AT: Array[Vector2] = [Vector2(2, 5), Vector2(3, 3), Vector2(5, 2)]
+const CORNERS: Array[Vector2] = [Vector2(-2, 2), Vector2(-2, -2), Vector2(2, -2)]      # 네거리 모퉁이
+
+## 친구들이 다니는 길. 끝은 화면 밖이고, 다 가면 다른 길을 고른다
+const ROUTES := {
+	"lane": [[[15, -0.85], [-15, -0.85]], [[-0.85, -15], [-0.85, 15]], [[0.85, 15], [0.85, -15]], [[15, -0.85], [0.85, -0.85], [0.85, -15]], [[-0.85, -15], [-0.85, -0.85], [-15, -0.85]]],
+	"village": [[[-14, 4.5], [-5.5, 4.5], [-5.5, -5.5], [4.5, -5.5], [4.5, -14]], [[4.5, -14], [4.5, -5.5], [-5.5, -5.5], [-5.5, 4.5], [-14, 4.5]]],
+}
 
 ## 마을마다 한 번 있는 작은 사건. 도와주면 별 스티커를 받는다. 진행은 scripts/street_story.gd
 const STORIES := {
@@ -49,23 +59,41 @@ const HELLOS := {
 	"baby": ["안녕하세요!", "나랑 놀아요!", "정말 신나요!"],
 }
 
-## 거리에 놓인 소품: [그림, 가운데 x, 바닥 y, 폭]. 산책길("lane")과 마을 화면("street")
+## 거리에 놓인 것: [그림, 타일, 크기]. 산책길("lane")과 마을 화면("street"). 크기 1은 모델 1단위가 100px
+const HOUSES: Array[Vector2] = [Vector2(-4, -4), Vector2(-5, 4), Vector2(4, -5)]
+const TREES := {
+	"lane": [["tree", Vector2(-7, -2), 1.1], ["tree", Vector2(-2, -7), 1.2], ["tree", Vector2(-8, 2), 1.15], ["tree", Vector2(2, -8), 1.1], ["bush", Vector2(-6, -3), 0.8], ["bush", Vector2(-3, 7), 0.85], ["bush", Vector2(8, -5), 0.8]],
+	"street": [["tree", Vector2(-4, 8), 1.0], ["tree", Vector2(8, -4), 1.0], ["bush", Vector2(-6, 7), 0.8], ["bush", Vector2(7, -7), 0.8]],
+}
 const PROPS := {
 	"lane": {
-		"garage": [["bench", 1290, 792, 230], ["mailbox", 330, 790, 95]],
-		"racing": [["bench", 640, 792, 230], ["flag", 1290, 790, 130]],
-		"tuning": [["bench", 1330, 792, 230], ["balloons", 330, 790, 120]],
-		"cinema": [["bench", 1330, 792, 230], ["planter", 600, 792, 200]],
-		"study": [["bench", 1330, 792, 230], ["mailbox", 330, 790, 95]],
+		"garage": [["bench", Vector2(-3, -2), 1.0], ["mailbox", Vector2(-3, 2), 0.9]],
+		"racing": [["bench", Vector2(-3, -2), 1.0], ["flag", Vector2(2, -3), 0.95]],
+		"tuning": [["bench", Vector2(-2, 6), 1.0], ["balloons", Vector2(2, -3), 0.95]],
+		"cinema": [["bench", Vector2(-3, -2), 1.0], ["planter", Vector2(-2, 5), 1.1]],
+		"study": [["bench", Vector2(2, -3), 1.0], ["mailbox", Vector2(-2, 6), 0.9]],
 	},
 	"street": {
-		"garage": [["planter", 1500, 792, 190], ["mailbox", 130, 780, 95]],
-		"racing": [["bench", 1540, 794, 220], ["planter", 90, 792, 190]],
-		"tuning": [["bench", 1530, 794, 220], ["mailbox", 120, 780, 95]],
-		"cinema": [["bench", 100, 794, 220], ["planter", 1560, 792, 190]],
-		"study": [["mailbox", 120, 780, 95], ["planter", 1530, 792, 190]],
+		"garage": [["planter", Vector2(-2, 6.6), 1.1], ["mailbox", Vector2(6.6, -2), 0.9]],
+		"racing": [["bench", Vector2(-2, 6.6), 1.0], ["planter", Vector2(6.6, -2), 1.1]],
+		"tuning": [["bench", Vector2(-2, 6.6), 1.0], ["mailbox", Vector2(6.6, -2), 0.9]],
+		"cinema": [["planter", Vector2(-2, 6.6), 1.1], ["bench", Vector2(6.6, -2), 1.0]],
+		"study": [["mailbox", Vector2(-2, 6.6), 0.9], ["planter", Vector2(6.6, -2), 1.1]],
 	},
 }
+
+
+## 그림의 맨 아래에서 바닥에 닿는 가운데까지(그림 높이에 대한 비율). 비스듬히 내려다봐서 바닥이 그림 안쪽에 있다
+static func foot(name: String) -> float:
+	if not SHAPES.data.has(name):
+		return 0.0
+	var v: Dictionary = SHAPES.data[name]
+	return 0.5 - v.lift * cos(deg_to_rad(30.0)) * v.size[0] / v.view / v.size[1]
+
+
+## 소품의 화면 폭(px). big이 1이면 모델 크기 그대로
+static func wide(name: String, big := 1.0) -> float:
+	return SHAPES.data[name].view * Iso.UNIT * big
 
 
 static func thing(name: String) -> Texture2D:

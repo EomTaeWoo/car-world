@@ -1,6 +1,7 @@
 extends Node2D
 ## 자동차 캐릭터. 원점은 땅에 닿는 가운데. 그림은 tools/art/build_3d.py가 만든 3D 렌더링 시트.
-## 월드맵(BIG = false)은 16방향, 마을 화면(BIG = true)은 오른쪽 앞에서 본 큰 그림을 쓴다.
+## 월드맵(BIG = false)은 16방향, 다른 화면(BIG = true)은 큰 그림으로 8방향을 쓴다. 얼굴이 가장 잘 보이는 오른쪽 앞은
+## _big(바퀴 네 장과 기쁜 얼굴)과 _mood, 나머지는 _dir에 있고, 왼쪽 방향은 뒤집어 쓴다.
 ## 종류·색·스티커·바퀴는 지금 타는 자동차를 따른다. `look`을 주면 그 모습으로 보인다(상점, 차고).
 ## `speed`가 0보다 크면 바퀴가 돌고 통통 튄다.
 
@@ -8,12 +9,13 @@ const World := preload("res://data/world_data.gd")
 const Cars := preload("res://data/car_data.gd")
 const Decor := preload("res://scripts/car_decor.gd")
 const Motion := preload("res://scripts/car_motion.gd")
+const Iso := preload("res://scripts/iso.gd")
 const PAINT := preload("res://scripts/car_paint.gdshader")
 const HAPPY_FRAME := 4
 const IDLE_FRAME := 0
 const MOODS := ["wow", "sleepy"]         # <이름>_mood 그림의 칸 순서
-const BIG_ELEVATION := 14.0              # 마을용 그림의 카메라 각도와 자동차가 돌아선 각도(도)
-const BIG_TURN := 38.0
+const FRONT_RIGHT := 1                   # Iso.facing의 방향 번호
+const SIDES := [0, 2, 3, 4]              # _dir 그림의 칸 순서
 const BIG_UNIT := 159.0                  # 모델 1단위를 보여 줄 크기(px). 종류가 달라도 같은 크기로 보인다
 const MAP_UNIT := 49.8
 const WHEEL_FRAMES := 4                  # 바퀴살 60도를 네 장에 나눠 그렸다
@@ -21,10 +23,11 @@ const WHEEL_ADVANCE := 0.26              # 그림 한 장마다 도는 각도(�
 
 var big := false
 var speed := 0.0                         # 지금 달리는 속도(화면 px/초). 0이면 서 있다
-var heading := Vector2.DOWN              # 화면에서 바라보는 방향(월드맵만)
+var heading := Vector2.DOWN              # 화면에서 바라보는 방향. 큰 그림은 처음에 오른쪽 앞을 본다
 var tint := Color.TRANSPARENT            # 손님 자동차의 색. 투명이면 내 자동차 색
 var look := {}                           # {"car", "color", "sticker", "wheel"}. 비었으면 지금 타는 자동차
-var frames_seen := {}                    # 보여 준 그림 번호(테스트가 본다)
+var frames_seen := {}                    # 보여 준 그림 번호와 방향(테스트가 본다)
+var ways_seen := {}
 
 var _sprite := Sprite2D.new()
 var _decor := Decor.new()
@@ -36,12 +39,15 @@ var _happy := 0.0
 var _wow := 0.0
 var _sheet := ""                         # 지금 붙인 그림(big 또는 mood)
 var _file := ""
+var _size := 1.0
 var _lift := 0.0                         # 점프 높이
 var _jump: Tween
 
 
 func _init(use_big := false) -> void:
 	big = use_big
+	if big:
+		heading = Iso.toward(FRONT_RIGHT)
 
 
 func _ready() -> void:
@@ -73,11 +79,17 @@ func _process(delta: float) -> void:
 		squash = 1.0
 		_roll += speed * delta / (52.0 if big else 18.0)       # 바퀴 반지름(px)
 	_sprite.position.y = -bounce - _lift
-	_sprite.rotation = tilt - _motion.lean
-	_sprite.scale.y = _sprite.scale.x * squash
+	var way := Iso.facing(heading) if big else 0
+	var flip := -1.0 if way > 4 else 1.0         # 왼쪽 방향은 오른쪽 그림을 뒤집는다
+	_sprite.rotation = tilt - _motion.lean * (flip if way % 4 != 0 else 0.0)
 	if not big:
 		_sprite.frame = direction_frame(heading)
 		_decor.turn = _sprite.frame * TAU / 16.0
+	elif way not in [FRONT_RIGHT, 7]:
+		_show_sheet("dir")
+		var side := SIDES.find(way if flip > 0.0 else 8 - way)
+		_sprite.frame = side + 4 * (int(_roll / WHEEL_ADVANCE / 2.0) % 2 if speed > 0.0 else 0)
+		_decor.turn = SIDES[side] * TAU / 8.0
 	elif _happy > 0.0:
 		_show_sheet("big")
 		_sprite.frame = HAPPY_FRAME
@@ -87,7 +99,11 @@ func _process(delta: float) -> void:
 	else:
 		_show_sheet("big")
 		_sprite.frame = int(_roll / WHEEL_ADVANCE) % WHEEL_FRAMES if speed > 0.0 else IDLE_FRAME
-	frames_seen[_sprite.frame if _sheet != "mood" else mood()] = true
+	if big and _sheet != "dir":
+		_decor.turn = TAU / 8.0
+	_sprite.scale = Vector2(_size * flip, _size * squash)
+	ways_seen[way] = true
+	frames_seen[_sprite.frame if _sheet in ["big", "map"] else _sheet + str(_sprite.frame)] = true
 	_decor.roll = _roll
 	_decor.queue_redraw()
 	queue_redraw()
@@ -95,32 +111,62 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	var fade := 1.0 - _lift / 160.0      # 뛰어오르면 그림자가 옅어진다
-	var width := 205.0 if big else 58.0
+	var width := 175.0 if big else 58.0
 	for ring in 4:
-		draw_set_transform(Vector2(0, -8 if big else -4), 0.0, Vector2(1.0, 0.2 if big else 0.5))
+		draw_set_transform(Vector2(0, -8 if big else -4), 0.0, Vector2(1.0, 0.5))
 		draw_circle(Vector2.ZERO, width * (1.0 - ring * 0.12) * fade, Color(0.25, 0.2, 0.1, 0.09))
 	draw_set_transform(Vector2.ZERO)
-	_motion.draw(self, position, 1.0, scale.x)
+	_motion.draw(self, position, heading.normalized(), scale.x)
 	if mood() == "sleepy":
 		Idle.draw_zzz(self, Vector2(120, -270), _time)
 
 
 ## 화면 방향 → 16방향 그림 번호. 0은 화면 아래(앞모습)이고 오른쪽 방향으로 돈다.
 static func direction_frame(direction: Vector2) -> int:
-	var tilt := sin(deg_to_rad(World.LAYOUT.data.elevation))        # 비스듬히 내려다봐서 세로가 눌려 있다
-	return posmod(roundi(atan2(direction.x, direction.y / tilt) / (TAU / 16.0)), 16)
+	return Iso.facing(direction, 16)
 
 
-## 화면 밖에서 달려오거나 떠날 때
-func drive_to(x: float, seconds: float) -> Tween:
+## 화면 밖에서 달려오거나 떠날 때. y를 주면 그쪽으로 비스듬히 달린다(마름모 변을 따라 달리려면 가로의 절반만큼)
+func drive_to(x: float, seconds: float, y := INF) -> Tween:
 	Sound.car(kind(), "drive")
-	speed = maxf(200.0, absf(x - position.x) / seconds)
+	var goal := Vector2(x, position.y if y == INF else y)
+	speed = maxf(200.0, position.distance_to(goal) / seconds)
+	if y != INF:
+		heading = goal - position
 	var tween := create_tween()
-	tween.tween_property(self, "position:x", x, seconds).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(self, "position", goal, seconds).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_callback(func() -> void:
+		speed = 0.0
+		if y != INF:
+			face_us()
+		Sound.car(kind(), "brake"))
+	return tween
+
+
+## 길을 따라 달린다(산책길에서 누른 자리로). 가는 방향으로 몸을 돌리고, 멈추면 얼굴이 보이게 앞쪽으로 돌아선다
+func follow(route: Curve2D, seconds: float) -> Tween:
+	Sound.car(kind(), "drive")
+	var length := route.get_baked_length()
+	speed = maxf(200.0, length / seconds)
+	var tween := create_tween()
+	tween.tween_method(func(at: float) -> void:
+		position = route.sample_baked(at)
+		var ahead := minf(at + 40.0, length)
+		var way := route.sample_baked(ahead) - route.sample_baked(ahead - 40.0)
+		if way.length() > 1.0:
+			heading = way
+	, 0.0, length, seconds).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tween.tween_callback(func() -> void:
 		speed = 0.0
 		Sound.car(kind(), "brake"))
+	tween.tween_interval(0.12)
+	tween.tween_callback(face_us)
 	return tween
+
+
+## 얼굴이 보이게 앞쪽 가까운 대각선으로 돌아선다
+func face_us() -> void:
+	heading = Iso.toward(7 if heading.x < -0.01 else FRONT_RIGHT)
 
 
 ## 잠깐 기쁜 얼굴
@@ -193,7 +239,7 @@ func _repaint() -> void:
 	_decor.wear(now)
 
 
-## 그림판을 바꿔 끼운다: map(16방향), big(달리기·기쁨), mood(놀람·졸림)
+## 그림판을 바꿔 끼운다: map(16방향), big(오른쪽 앞, 달리기·기쁨), mood(놀람·졸림), dir(나머지 방향)
 func _show_sheet(sheet: String) -> void:
 	if sheet == _sheet:
 		return
@@ -201,22 +247,26 @@ func _show_sheet(sheet: String) -> void:
 	_sprite.frame = 0
 	_sprite.texture = load("res://assets/sprites/%s_%s.webp" % [_file, sheet])
 	(_sprite.material as ShaderMaterial).set_shader_parameter("mask", load("res://assets/sprites/%s_%s_mask.webp" % [_file, sheet]))
-	_sprite.hframes = {"map": 4, "big": 3, "mood": 2}[sheet]
-	_sprite.vframes = {"map": 4, "big": 2, "mood": 1}[sheet]
+	_sprite.hframes = {"map": 4, "big": 3, "mood": 2, "dir": 4}[sheet]
+	_sprite.vframes = {"map": 4, "big": 2, "mood": 1, "dir": 2}[sheet]
+	_fit()
 
 
 func _load_model() -> void:
 	_file = "car" if _model == Cars.FIRST_CAR else _model
 	_sheet = ""
 	_show_sheet("big" if big else "map")
+
+
+## 그림판마다 칸 크기가 달라서, 보이는 크기와 바퀴가 닿는 자리를 다시 맞춘다
+func _fit() -> void:
 	var shape: Dictionary = Cars.SHAPES.data[_model]
 	var unit: float = _sprite.texture.get_width() / _sprite.hframes / (shape.view if big else shape.map_view)
-	_sprite.scale = Vector2.ONE * (BIG_UNIT if big else MAP_UNIT) / unit
+	_size = (BIG_UNIT if big else MAP_UNIT) / unit
 	_decor.shape = shape
 	_decor.unit = unit
 	_decor.lift = shape.lift if big else shape.map_lift
-	_decor.elevation = deg_to_rad(BIG_ELEVATION if big else World.LAYOUT.data.elevation)
-	_decor.turn = deg_to_rad(BIG_TURN) if big else 0.0
+	_decor.elevation = deg_to_rad(World.LAYOUT.data.elevation)
 	# 그림에서 바퀴가 닿는 땅은 가운데보다 아래다(렌더링 카메라의 높이와 각도에서 나온 값)
 	_sprite.offset = Vector2(0, -_decor.lift * cos(_decor.elevation) * unit)
 	_decor.base = _sprite.offset

@@ -9,7 +9,7 @@ signal earn_chosen(village: String)      # 코인을 벌러 미션 마을로 간
 const Cars := preload("res://data/car_data.gd")
 const ShopCard := preload("res://scripts/shop_card.gd")
 const COIN := preload("res://assets/sprites/coin.svg")
-const STAND := Vector2(490, 850)
+const STAND := Vector2(480, 745)         # 자동차가 서는 바닥 가운데
 const SHELF := Rect2(800, 175, 1070, 860)    # 카드가 놓이는 곳
 
 var car := Car.new(true)

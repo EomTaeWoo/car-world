@@ -3,7 +3,7 @@ extends "res://scripts/mission.gd"
 ## 일찍 떼도 줄지 않고 이어서 채운다. 톡톡 눌러도 조금씩 찬다.
 
 const GAUGE := Rect2(470, 225, 860, 100)
-const PUMP := Vector2(270, 975)
+const PUMP := Vector2(280, 880)
 
 var level := 0.0
 var car_index := 0
@@ -20,7 +20,7 @@ var _paper := Node2D.new()               # 게이지와 호스
 func _build() -> void:
 	var pump := Sprite2D.new()
 	pump.texture = preload("res://assets/sprites/pump.webp")
-	pump.offset = Vector2(0, -300)
+	pump.offset = Vector2(0, -242)
 	pump.position = PUMP
 	pump.scale = Vector2(0.95, 0.95)
 	add_child(pump)
@@ -110,8 +110,8 @@ func _full() -> void:
 func _draw_paper() -> void:
 	# 호스: 주유기에서 자동차 뒤쪽까지
 	if _ready_to_fill or level >= 1.0:
-		var from := PUMP + Vector2(125, -300)
-		var to := _car.position + Vector2(-225, -165)
+		var from := PUMP + Vector2(104, -262)
+		var to := _car.position + Vector2(-262, -125)
 		var hose := Curve2D.new()
 		hose.add_point(from, Vector2.ZERO, Vector2(110, 150))
 		hose.add_point(to, Vector2(-130, 60), Vector2.ZERO)

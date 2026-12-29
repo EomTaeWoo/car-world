@@ -3,6 +3,7 @@ extends Node
 ## 거리(street.gd)의 자식이라, 도중에 나가면 함께 사라지고 다음에 처음부터 다시 한다.
 
 const Data := preload("res://data/street_data.gd")
+const Iso := preload("res://scripts/iso.gd")
 const NpcCar := preload("res://scripts/npc_car.gd")
 const Thing := preload("res://scripts/street_thing.gd")
 const Cards := preload("res://data/card_data.gd")
@@ -22,10 +23,10 @@ var _time := 0.0
 func start(street: Node2D) -> void:
 	_street = street
 	var who: String = Data.STORIES[street.village].friend
-	friend = NpcCar.new("friend_" + who, Vector2(1330, 930), 0.74)
+	friend = NpcCar.new("friend_" + who, Iso.to_screen(Data.HERO_AT), 0.7)
 	friend.chatty = false
-	street.add_child(friend)
-	street.move_child(friend, street.guide.get_index())
+	street.stage.add_child(friend)
+	street.block(Data.HERO_AT)
 	friend.tapped.connect(func() -> void: _tap(friend))
 	await street.pause(1.3)
 	await call("_" + street.village)
@@ -46,8 +47,8 @@ func _process(delta: float) -> void:
 		_hands[i].visible = i < targets.size() and is_instance_valid(targets[i])
 		if _hands[i].visible:
 			var t := targets[i]
-			var tall: float = t.tall if t is Thing else 300.0 * t.scale.y
-			_hands[i].position = t.position + Vector2(20, -tall * 0.45 - absf(sin(_time * 4.0)) * 34.0)
+			var tall: float = t.tall if t is Thing else 260.0 * t.scale.y
+			_hands[i].position = t.position + Vector2(20, -tall * (0.5 - (t.foot if t is Thing else 0.0)) - absf(sin(_time * 4.0)) * 34.0)
 
 
 func _tap(what: Node2D) -> void:
@@ -58,12 +59,10 @@ func _tap(what: Node2D) -> void:
 		what.cheer()
 
 
-func _thing(name: String, at: Vector2, wide: float, front := false) -> Thing:
-	var t := Thing.new(Data.thing(name), at, wide)
-	_street.add_child(t)
-	_street.move_child(t, _street.car.get_index() if front else _street.friends.get_index())
-	if not front:
-		t.touch_above()
+func _thing(name: String, at: Vector2, wide: float) -> Thing:
+	var t := Thing.new(Data.thing(name), at, wide, Data.foot(name))
+	_street.stage.add_child(t)
+	t.touch_above()
 	t.tapped.connect(_tap.bind(t))
 	return t
 
@@ -75,10 +74,9 @@ func _say(who: Node2D, picture: Texture2D, words: String) -> void:
 ## 길 잃은 아기 자동차를 엄마 버스에게 데려다준다
 func _garage() -> void:
 	var guide: NpcCar = _street.guide
-	var baby := NpcCar.new("friend_baby", Vector2(820, 985), 0.78)
+	var baby := NpcCar.new("friend_baby", Iso.to_screen(Vector2(0.6, 3)), 0.72)
 	baby.chatty = false
-	_street.add_child(baby)
-	_street.move_child(baby, _street.car.get_index())
+	_street.stage.add_child(baby)
 	baby.tapped.connect(func() -> void: _tap(baby))
 	baby.surprise(3.0)
 	await _say(baby, Cards.face("friend_bus"), "엄마, 어디 있어요?")
@@ -86,13 +84,15 @@ func _garage() -> void:
 	_say(guide, Cards.face("friend_baby"), "아기가 길을 잃었어요!")
 	await next
 	baby.cheer()
-	_street.drive(560.0)
+	_street.approach(baby)
 	await _say(baby, HEART, "같이 가요!")
 	targets = [friend]
 	_say(guide, Cards.face("friend_bus"), "엄마 버스를 찾아 줘요!")
 	await next
-	_street.drive(780.0)
-	await baby.drive_to(1090.0, 1.0).finished
+	_street.drive(Iso.to_screen(Vector2(-1, 1)))
+	baby.heading = Vector2(2, -1)
+	var beside := Iso.to_screen(Vector2(1, 1.4))
+	await baby.drive_to(beside.x, 1.0, beside.y).finished
 	baby.cheer()
 	friend.cheer()
 	await _say(friend, HEART, "고마워! 우리 아기 찾았다!")
@@ -101,8 +101,8 @@ func _garage() -> void:
 ## 덤불에 들어간 공을 찾는다. 두 번째로 들춰 본 덤불에 있다
 func _racing() -> void:
 	var bushes: Array[Node2D] = []
-	for x: float in [430.0, 800.0, 1090.0]:
-		bushes.append(_thing("bush", Vector2(x, Data.LAWN + 20.0), 240.0))
+	for spot: Vector2 in Data.FLOWER_AT:
+		bushes.append(_thing("bush", Iso.to_screen(spot), 220.0))
 	friend.surprise(2.0)
 	await _say(friend, Data.thing("ball"), "내 공이 없어졌어!")
 	targets.assign(bushes)
@@ -113,13 +113,13 @@ func _racing() -> void:
 		var bush: Thing = before.filter(func(b: Node2D) -> bool: return b not in targets)[0]
 		bush.shake()
 		Sound.play("pour")
-		_street.drive(bush.position.x - 230.0)
+		_street.approach(bush)
 		if i == 1:
 			targets.clear()
-			var ball := _thing("ball", bush.position - Vector2(0, 60), 110.0, true)
+			var ball := _thing("ball", bush.position + Vector2(0, 1), 110.0)
 			var roll := create_tween()
-			roll.tween_property(ball, "position", bush.position + Vector2(60, -260), 0.35).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
-			roll.tween_property(ball, "position", friend.position + Vector2(-230, 40), 0.8).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BOUNCE)
+			roll.tween_property(ball, "position", bush.position + Vector2(40, -240), 0.35).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+			roll.tween_property(ball, "position", friend.position + Vector2(-190, 100), 0.8).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BOUNCE)
 			await roll.finished
 	friend.cheer()
 	await _say(friend, Data.thing("ball"), "찾았다! 고마워!")
@@ -127,9 +127,9 @@ func _racing() -> void:
 
 ## 나무에 걸린 연: 나무를 세 번 흔들면 떨어진다
 func _tuning() -> void:
-	var tree := _thing("tree", Vector2(900, Data.LAWN + 26.0), 380.0)
-	var kite := _thing("kite", Vector2(960, Data.LAWN - 250.0), 120.0)
-	_street.move_child(kite, tree.get_index() + 1)
+	var tree := _thing("tree", Iso.to_screen(Data.CORNERS[1]), 320.0)
+	var kite := _thing("kite", tree.position + Vector2(50, -170), 120.0)
+	kite.set_meta("depth", tree.position.y + 1.0)      # 나무 바로 앞에 걸려 있다
 	kite.tapped.connect(func() -> void: _tap(tree))
 	friend.surprise(2.0)
 	await _say(friend, Data.thing("kite"), "연이 나무에 걸렸어!")
@@ -143,10 +143,11 @@ func _tuning() -> void:
 		if i < 2:
 			targets = [tree]
 	var fall := create_tween()
-	fall.tween_property(kite, "position", friend.position + Vector2(-250, 30), 1.3).set_ease(Tween.EASE_IN_OUT).set_trans(Tween.TRANS_SINE)
+	fall.tween_property(kite, "position", friend.position + Vector2(-190, 100), 1.3).set_ease(Tween.EASE_IN_OUT).set_trans(Tween.TRANS_SINE)
 	fall.parallel().tween_property(kite, "rotation", 0.5, 0.4)
 	fall.parallel().tween_property(kite, "rotation", 0.0, 0.5).set_delay(0.8)
 	await fall.finished
+	kite.remove_meta("depth")
 	friend.cheer()
 	await _say(friend, Data.thing("kite"), "고마워! 같이 날리자!")
 
@@ -159,10 +160,10 @@ func _cinema() -> void:
 	dark.size = Vector2(2560, 1440)
 	dark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_street.add_child(dark)
-	_street.move_child(dark, _street.friends.get_index())
+	_street.move_child(dark, _street.stage.get_index())
 	var lamps: Array[Node2D] = []
-	for x: float in [470.0, 830.0, 1130.0]:
-		lamps.append(_thing("lamp", Vector2(x, Data.LAWN + 22.0), 130.0))
+	for spot: Vector2 in Data.CORNERS:
+		lamps.append(_thing("lamp", Iso.to_screen(spot), 106.0))
 	friend.surprise(2.0)
 	await _say(friend, Data.thing("lamp"), "깜깜해서 무서워!")
 	targets.assign(lamps)
@@ -192,7 +193,7 @@ func _light(lamp: Thing) -> void:
 	var add := CanvasItemMaterial.new()
 	add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	glow.material = add
-	glow.position = Vector2(0, -lamp.tall * 0.9)
+	glow.position = Vector2(0, -lamp.tall * 0.8)
 	glow.scale = Vector2.ZERO
 	lamp.add_child(glow)
 	create_tween().tween_property(glow, "scale", Vector2(4.6, 4.6), 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -200,22 +201,22 @@ func _light(lamp: Thing) -> void:
 
 ## 정지 표지판을 눌러 자동차를 세우면 오리 가족이 길을 건넌다
 func _study() -> void:
-	var board := Thing.new(load("res://assets/sprites/sign_stop.svg"), Vector2(470, Data.LAWN - 130.0), 190.0)
+	var board := Thing.new(load("res://assets/sprites/sign_stop.svg"), Iso.to_screen(Data.CORNERS[0]) - Vector2(0, 110), 170.0)
 	var pole := ColorRect.new()
 	pole.color = Color("b9b2cc")
 	pole.position = Vector2(-8, -12)
-	pole.size = Vector2(16, 150)
+	pole.size = Vector2(16, 122)
 	pole.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pole.show_behind_parent = true
 	board.add_child(pole)
-	_street.add_child(board)
-	_street.move_child(board, _street.friends.get_index())
+	board.set_meta("depth", board.position.y + 110.0)
+	_street.stage.add_child(board)
 	board.touch_above()
 	board.tapped.connect(_tap.bind(board))
 	var ducks: Array[Thing] = []
 	for i in 4:
 		var big := i == 0
-		var duck := _thing("duck" if big else "duckling", Vector2(800 - i * 95 + (0 if big else -20), Data.LAWN + 14.0), 150.0 if big else 88.0)
+		var duck := _thing("duck" if big else "duckling", Iso.to_screen(Vector2(-2.2 - i * 0.62 - (0.0 if big else 0.25), -2.1)), 150.0 if big else 96.0)
 		ducks.append(duck)
 	await _say(friend, Data.thing("duck"), "여기, 오리 가족이 있어!")
 	targets = [board]
@@ -227,10 +228,9 @@ func _study() -> void:
 		_street.friends.wait_for(who, 6.0)
 	_street.car.smile(5.0)
 	for i in ducks.size():
-		_street.move_child(ducks[i], _street.car.get_index())      # 이제 친구들 앞으로 지나간다
 		var walk := create_tween()
 		walk.tween_interval(i * 0.25)
-		walk.tween_property(ducks[i], "position", ducks[i].position + Vector2(420, 285), 3.2)
+		walk.tween_property(ducks[i], "position", Iso.to_screen(Vector2(3.0 - i * 0.62 - (0.0 if i == 0 else 0.25), -2.1)), 3.2)
 	for step in 16:                          # 뒤뚱뒤뚱
 		for i in ducks.size():
 			ducks[i].picture = Data.thing(("duck" if i == 0 else "duckling") + ("2" if (step + i) % 2 else ""))

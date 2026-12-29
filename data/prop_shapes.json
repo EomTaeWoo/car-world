@@ -1,0 +1,22 @@
+{
+	"bench": {"size": [420, 380], "view": 1.9, "lift": 0.5, "turn": 45},
+	"lamp": {"size": [200, 640], "view": 1.06, "lift": 1.6, "turn": 45},
+	"flag": {"size": [360, 600], "view": 1.86, "lift": 1.45, "turn": 0},
+	"mailbox": {"size": [280, 420], "view": 1.5, "lift": 0.85, "turn": 45},
+	"balloons": {"size": [300, 580], "view": 1.72, "lift": 1.52, "turn": 45},
+	"fountain": {"size": [520, 600], "view": 2.7, "lift": 0.8, "turn": 0},
+	"planter": {"size": [400, 320], "view": 1.5, "lift": 0.24, "turn": 45},
+	"tree": {"size": [480, 640], "view": 2.45, "lift": 1.05, "turn": 0},
+	"bush": {"size": [400, 340], "view": 2.1, "lift": 0.3, "turn": 0},
+	"can": {"size": [360, 300], "view": 2.2, "lift": 0.55, "turn": 0},
+	"bloom": {"size": [300, 380], "view": 1.375, "lift": 0.75, "turn": 0},
+	"wilt": {"size": [300, 380], "view": 1.375, "lift": 0.75, "turn": 0},
+	"gear": {"size": [240, 240], "view": 1.1, "lift": 0.5, "turn": 25},
+	"book": {"size": [300, 240], "view": 1.8, "lift": 0.2, "turn": 40},
+	"ball": {"size": [240, 240], "view": 1.12, "lift": 0.5, "turn": 0},
+	"kite": {"size": [260, 420], "view": 1.25, "lift": 1.02, "turn": 14},
+	"duck": {"size": [300, 300], "view": 1.6, "lift": 0.6, "turn": 45},
+	"duck2": {"size": [300, 300], "view": 1.6, "lift": 0.6, "turn": 45},
+	"duckling": {"size": [240, 240], "view": 1.6, "lift": 0.6, "turn": 45},
+	"duckling2": {"size": [240, 240], "view": 1.6, "lift": 0.6, "turn": 45}
+}

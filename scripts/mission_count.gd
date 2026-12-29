@@ -44,7 +44,7 @@ func _ask() -> Array[PictureButton]:
 	paints.shuffle()
 	var wheel: String = Data.TIRES.pick_random()
 	for i: int in target:
-		var at := Vector2(BOARD.get_center().x + (i - (target - 1) / 2.0) * 222.0, LINE)
+		var at := Vector2(BOARD.get_center().x + (i - (target - 1) / 2.0) * 222.0, LINE - (34.0 if ask.thing == "car" else 0.0))
 		var thing: Node2D
 		if ask.thing == "car":
 			thing = Car.new(true)
@@ -59,7 +59,7 @@ func _ask() -> Array[PictureButton]:
 			thing.add_child(tire)
 			tire.rotation = -TAU
 			create_tween().tween_property(tire, "rotation", 0.0, 0.6 + i * 0.08).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
-		thing.position = Vector2(BOARD.position.x + 60.0, LINE)
+		thing.position = Vector2(BOARD.position.x + 60.0, at.y)
 		thing.modulate.a = 0.0
 		var drive := create_tween().set_parallel()
 		drive.tween_property(thing, "position", at, 0.6 + i * 0.08).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
@@ -69,7 +69,7 @@ func _ask() -> Array[PictureButton]:
 		var touch := Button.new()
 		touch.flat = true
 		touch.focus_mode = Control.FOCUS_NONE
-		touch.position = at - Vector2(108, 230)
+		touch.position = Vector2(at.x - 108, LINE - 230)
 		touch.size = Vector2(216, 250)
 		for state in ["normal", "hover", "pressed", "focus", "hover_pressed"]:
 			touch.add_theme_stylebox_override(state, StyleBoxEmpty.new())

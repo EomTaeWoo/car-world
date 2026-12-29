@@ -14,7 +14,7 @@ const FONT := preload("res://assets/fonts/Pretendard-SemiBold.otf")
 const STAR := preload("res://assets/sprites/star.svg")
 const CHECK := preload("res://assets/sprites/badge_check.svg")
 const TITLE := "마을을 모두 돌았어요!"
-const CAST := {"friend_bus": Vector2(270, 930), "friend_fire": Vector2(640, 890), "friend_police": Vector2(1290, 890), "guide": Vector2(1640, 930)}
+const CAST := {"friend_bus": Vector2(270, 870), "friend_fire": Vector2(630, 820), "friend_police": Vector2(1290, 820), "guide": Vector2(1650, 870)}
 
 var stamps := 0                          # 도장 찍힌 마을 수
 var stars := 0                           # 세어 올라가는 별 개수
@@ -35,12 +35,12 @@ func _ready() -> void:
 	_paper.draw.connect(_draw_paper)
 	add_child(_paper)
 	for who: String in CAST:
-		_friends.append(NpcCar.new(who, CAST[who], 0.85))
+		_friends.append(NpcCar.new(who, CAST[who], 0.8))
 		add_child(_friends[-1])
 	_friends[0].look_right()
 	_friends[1].look_right()
-	car.position = Vector2(960, 1000)
-	car.scale = Vector2(1.05, 1.05)
+	car.position = Vector2(960, 925)
+	car.scale = Vector2(1.0, 1.0)
 	add_child(car)
 	next.fill = Color("ffd93d")
 	next.margin = 40.0

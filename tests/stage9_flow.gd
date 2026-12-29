@@ -6,6 +6,7 @@ const Yards := preload("res://data/yard_data.gd")
 const Cards := preload("res://data/card_data.gd")
 const Scenery := preload("res://scripts/scenery.gd")
 const MapSky := preload("res://scripts/map_sky.gd")
+const Iso := preload("res://scripts/iso.gd")
 const Strollers := preload("res://scripts/strollers.gd")
 const SAVE := '{"version":1,"coins":30,"stickers":3,"unlocked":["garage","racing","tuning","cinema","study"],"car":"bus","garage":{"basic":{},"bus":{}},"intro_done":true,"cleared":["garage/tire","garage/fuel","garage/wash"],"trophies":[],"to_celebrate":""}'
 
@@ -84,11 +85,12 @@ func village() -> void:
 	var f: Strollers = s.friends
 	check(f.cars.size() == 2, "마을에 친구 자동차 둘이 나와 있다")
 	var who: String = f.cars.keys()[0]
-	var from: float = f.cars[who].position.x
-	await until(func() -> bool: return absf(f.cars[who].position.x - from) > 60.0, 6.0)
+	var from: Vector2 = f.cars[who].position
+	await until(func() -> bool: return Iso.distance(f.cars[who].position, from) > 60.0, 6.0)
 	check(true, "친구들이 마을 안을 돌아다닌다")
-	await until(func() -> bool: return f.cars[who].position.x > 500.0 and f.cars[who].position.x < 1300.0, 14.0)
-	tap(f.cars[who].get_global_transform_with_canvas() * Vector2(0, -250))
+	f.wait_for(who, 3.0)
+	await wait(0.1)
+	tap(f.cars[who].get_global_transform_with_canvas() * Vector2(0, -150))
 	await wait(0.4)
 	check(f.bubble.visible and Sound._speaker.playing, "마을에서 친구를 누르면 말풍선과 목소리로 인사한다")
 	check(s.street_button.badge != null, "산책길에 할 일이 있으면 하트가 붙는다")
@@ -117,7 +119,7 @@ func story(id: String) -> void:
 		if taps == 0:
 			await shot("story_" + id)
 		var t: Node2D = s.story.targets[0]
-		var up: float = 150.0 if t.has_method("cheer") else t.tall / 2.0
+		var up: float = 120.0 if t.has_method("cheer") else t.tall * (0.5 - t.foot)
 		tap(t.get_global_transform_with_canvas() * Vector2(0, -up))
 		taps += 1
 		if taps == 3 or (id == "study" and taps == 1):
@@ -139,11 +141,16 @@ func chores() -> void:
 		await until(func() -> bool: return not s.done.is_empty(), 4.0)
 		var coins: int = GameState.coins
 		if id == "racing":
-			tap(s.get_global_transform_with_canvas() * Vector2(1200, 1060))
-			await wait(0.7)
-			check(s.car.position.x > 700.0, "길을 누르면 내 자동차가 그리로 달려간다")
+			for friend: String in s.friends.cars:       # 친구를 누르면 인사하므로 화면 밖에 세워 둔다
+				s.friends._plans[friend].rest = 3.0
+				s.friends.cars[friend].position = Vector2(-900, 700)
+			await get_tree().process_frame
+			var spot := Iso.to_screen(Vector2(0, -1))
+			tap(s.get_global_transform_with_canvas() * spot)
+			await wait(1.6)
+			check(s.car.position.distance_to(spot) < 3.0, "길을 누르면 내 자동차가 바로 그 자리로 달려간다")
 		for thing: Node2D in s.things[0].duplicate():
-			tap(thing.get_global_transform_with_canvas() * Vector2(0, -thing.tall / 2.0))
+			tap(thing.get_global_transform_with_canvas() * Vector2(0, -thing.tall * (0.5 - thing.foot)))
 			await wait(0.3)
 			if id == "tuning":
 				await shot("water")
@@ -152,15 +159,18 @@ func chores() -> void:
 		check(GameState.coins == coins + Streets.CHORES[id][0].coins, "%s 작은 일을 마치면 코인 %d개" % [id, Streets.CHORES[id][0].coins])
 		check(GameState.finish_chore(id, 0) == 0, "%s 같은 일로 코인을 두 번 받지 않는다" % id)
 		coins = GameState.coins
-		s.drive(1450.0)
+		s.drive(Iso.to_screen(Vector2(-1, 4)))
 		await wait(1.5)
 		for who: String in s.friends.cars.keys().slice(0, 2):
 			s.friends.wait_for(who, 3.0)
 			s.friends._talking = null
-			s.friends.cars[who].position.x = 350.0 if who == s.friends.cars.keys()[0] else 800.0
+			var plan: Dictionary = s.friends._plans[who]
+			plan.route = s.friends._routes[0 if who == s.friends.cars.keys()[0] else 1]
+			plan.at = plan.route.get_baked_length() * 0.35
+			s.friends.cars[who].position = plan.route.sample_baked(plan.at)
 			await wait(0.1)
 			for twice in 2:              # 같은 친구를 두 번 눌러도 한 번으로 센다
-				tap(s.friends.cars[who].get_global_transform_with_canvas() * Vector2(0, -150))
+				tap(s.friends.cars[who].get_global_transform_with_canvas() * Vector2(0, -110))
 				await wait(0.2)
 			if who == s.friends.cars.keys()[0]:
 				await shot("hello_" + id)

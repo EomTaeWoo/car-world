@@ -14,7 +14,7 @@ func _start() -> void:
 	for entry in Cars.CARS:
 		var card := ShopCard.new(null, spot(i, 4, CARD, 16.0), CARD)
 		var got := GameState.owns_car(entry.id)
-		card.show_car(GameState.look(entry.id) if got else Cars.PLAIN.merged({"car": entry.id}), 0.36, 255.0)
+		card.show_car(GameState.look(entry.id) if got else Cars.PLAIN.merged({"car": entry.id}), 0.36, 222.0)
 		card.caption = entry.name if got else "?"
 		if not got:
 			card.preview.modulate = Color(0, 0, 0, 0.3)

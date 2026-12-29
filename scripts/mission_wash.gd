@@ -3,12 +3,12 @@ extends "res://scripts/mission.gd"
 ## 문지르기 어려우면 톡톡 눌러도 되고, 키보드는 Space로 하나씩 닦는다.
 
 const SPONGE := preload("res://assets/sprites/sponge.webp")
-const STOP := Vector2(790, 1000)
-const CAR_SCALE := 1.6
+const STOP := Vector2(790, 860)
+const CAR_SCALE := 1.4
 const RUB_AREA := Rect2(0, 170, 1920, 910)     # HUD 아래 전체. 자동차 밖에서 시작해 끌고 와도 된다
 ## 때 자리(자동차 바퀴 자리 기준, 화면 px)
-const DIRT: Array[Vector2] = [Vector2(-200, -390), Vector2(-20, -440), Vector2(-290, -235), Vector2(-150, -215),
-	Vector2(10, -250), Vector2(-60, -120), Vector2(140, -330), Vector2(-250, -130)]
+const DIRT: Array[Vector2] = [Vector2(-47, -402), Vector2(-47, -314), Vector2(-173, -229), Vector2(-271, -137),
+	Vector2(-153, -39), Vector2(39, -77), Vector2(150, -137), Vector2(215, 0)]
 
 var dirt: Array[float] = []              # 남은 때(1 → 0)
 var rinsing := false
@@ -110,7 +110,7 @@ func _finish() -> void:
 	rinsing = false
 	_foam.clear()
 	_car.cheer()
-	Burst.fire(self, STOP + Vector2(0, -480), 24, 700.0)
+	Burst.fire(self, STOP + Vector2(0, -400), 24, 700.0)
 	await wait(0.8)
 	complete()
 

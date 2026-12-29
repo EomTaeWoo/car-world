@@ -11,12 +11,12 @@ const NpcCar := preload("res://scripts/npc_car.gd")
 const PictureBubble := preload("res://scripts/picture_bubble.gd")
 const PictureButton := preload("res://scripts/picture_button.gd")
 const Burst := preload("res://scripts/burst.gd")
-const FLOOR := 965.0
+const FLOOR := 860.0                     # 자동차가 서는 바닥 가운데
 
 var done := false
-var say_at := Vector2(1590, 770)         # 말풍선 꼬리 자리와 몸통을 미는 정도
+var say_at := Vector2(1600, 740)         # 말풍선 꼬리 자리와 몸통을 미는 정도
 var say_lean := -230.0
-var guide := NpcCar.new("guide", Vector2(1670, 1010), 0.85)
+var guide := NpcCar.new("guide", Vector2(1690, 975), 0.72)
 var bubble := PictureBubble.new()
 
 

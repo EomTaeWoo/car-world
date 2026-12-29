@@ -12,14 +12,15 @@ const PictureButton := preload("res://scripts/picture_button.gd")
 const Scenery := preload("res://scripts/scenery.gd")
 const Burst := preload("res://scripts/burst.gd")
 const HOME := preload("res://assets/sprites/home.webp")
-const GROUND := 965.0
+const Iso := preload("res://scripts/iso.gd")
+const GROUND := 900.0
 const FRIENDS := {"friend_bus": 975.0, "friend_fire": 1330.0, "friend_police": 1680.0}
 const HELLO: Array[String] = ["안녕!", "만나서 반가워!", "우리 친구 하자!"]
 
 var step := ""                           # color → friends → garage
 var ready_for_next := false              # ▶ 버튼을 누를 수 있는지
 var car := Car.new(true)
-var guide := NpcCar.new("guide", Vector2(-300, GROUND), 0.95)
+var guide := NpcCar.new("guide", Vector2(-530, GROUND - 400.0), 0.9)
 var friends: Array[NpcCar] = []
 var colors := {}                         # 색 이름 → PictureButton
 var next_button := PictureButton.new(preload("res://assets/sprites/icon_check.svg"), Vector2(1610, 470), Vector2(230, 230))
@@ -30,10 +31,12 @@ var home := Sprite2D.new()
 func _ready() -> void:
 	add_child(Scenery.new("plain"))
 	home.texture = HOME
-	home.position = Vector2(1180, -500)
+	home.offset = Vector2(0, -204)       # 원점은 차고 바닥 가운데
+	home.scale = Vector2(1.15, 1.15)
+	home.position = Vector2(1080, -500)
 	home.hide()                          # 세로 화면에서는 위에서 기다리는 모습이 보인다
 	add_child(home)
-	car.position = Vector2(-700, GROUND)
+	car.position = Vector2(-540, GROUND - 800.0)
 	add_child(car)
 	add_child(guide)
 	next_button.fill = Color("5cc94a")
@@ -58,8 +61,8 @@ func _pick_color() -> void:
 		colors[ids[i]] = b
 	_mark_color()
 	colors[GameState.car_color].grab_focus()
-	guide.drive_to(270.0, 1.0)
-	car.drive_to(1060.0, 1.3)
+	guide.drive_to(270.0, 1.0, GROUND)
+	car.drive_to(1060.0, 1.3, GROUND)
 	await _wait(1.3)
 	bubble.popup(Vector2(330, 640), [preload("res://assets/sprites/heart.svg")], "무슨 색이 좋아요?")
 	_offer_next()
@@ -84,14 +87,15 @@ func _meet_friends() -> void:
 	colors.clear()
 	bubble.dismiss()
 	car.scale = Vector2(0.86, 0.86)
-	car.drive_to(620.0, 0.7)
-	await _wait(0.7)
+	car.drive_to(620.0, 0.7, GROUND)
+	await _wait(0.75)
+	car.heading = Iso.toward(1)          # 친구들이 오는 쪽을 본다
 	var i := 0
 	for who: String in FRIENDS:
-		var friend := NpcCar.new(who, Vector2(2300, GROUND), 0.84)
+		var friend := NpcCar.new(who, Vector2(FRIENDS[who] + 1300.0, GROUND - 650.0), 0.8)
 		add_child(friend)
 		friends.append(friend)
-		friend.drive_to(FRIENDS[who], 0.9)
+		friend.drive_to(FRIENDS[who], 0.9, GROUND)
 		await _wait(0.9)
 		friend.cheer()
 		bubble.popup(Vector2(FRIENDS[who] - 40, 650), [preload("res://assets/sprites/heart.svg")], HELLO[i])
@@ -107,16 +111,16 @@ func _get_garage() -> void:
 	bubble.dismiss()
 	for friend in friends:
 		friend.cheer()
-		friend.drive_to(friend.position.x + 1500.0, 1.1)
+		friend.drive_to(friend.position.x + 1500.0, 1.1, GROUND - 750.0)
 	await _wait(0.9)
 	var drop := create_tween()
-	drop.tween_property(home, "position:y", 540.0, 0.7).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	drop.tween_property(home, "position:y", 690.0, 0.7).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
 	await drop.finished
 	car.surprise()
 	Sound.car("", "door")
 	Sound.play("success")
-	Burst.fire(self, Vector2(1180, 420), 48)
-	car.drive_to(1180.0, 0.9)
+	Burst.fire(self, Vector2(1080, 480), 48)
+	car.drive_to(1230.0, 0.9, 765.0)
 	await _wait(1.0)
 	car.cheer()
 	bubble.popup(Vector2(290, 640), [HOME], "내 차고가 생겼어요!")

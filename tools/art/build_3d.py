@@ -3,8 +3,9 @@
 
 준비: Python 3.13에서 pip install bpy==5.2.6 pillow
 사용법: python tools/art/build_3d.py <대상> [--preview] [--out 폴더]
-대상: map | villages | street:<마을> | street:plain | street:night | lane:<마을> | street_props | prop:<이름> | sky | room | car_map | car_big | car_side | cast | cast:<이름> | cast_run:<이름> | props | track | race_props | all
-배치 좌표(data/map_layout.json)는 게임과 함께 쓴다. 자리를 바꾸면 map과 villages를 다시 만든다.
+대상: map | villages | street:<마을> | street:plain | street:night | lane:<마을> | houses:<마을> | car_dir:<자동차> | cast_dir:<이름> | street_props | prop:<이름> | sky | room | car_map | car_big | car_side | cast | cast:<이름> | cast_run:<이름> | props | track | race_props | all
+배치 좌표(data/map_layout.json)와 소품 크기(data/prop_shapes.json)는 게임과 함께 쓴다. 자리를 바꾸면 map, street, lane을 다시 만든다.
+시점은 모두 아이소메트릭: 카메라 30°, 물체는 45° 돌리고, 바닥 타일은 화면에서 2:1 마름모가 된다.
 """
 import json, math, pathlib, random, sys, tempfile
 import bpy
@@ -19,6 +20,9 @@ OUT = pathlib.Path(sys.argv[sys.argv.index("--out") + 1]) if "--out" in sys.argv
 SHAPES = json.loads((ROOT / "data/car_shapes.json").read_text())      # 자동차 종류별 카메라와 바퀴·스티커 자리(게임과 함께 쓴다)
 SAMPLES = 10 if PREVIEW else 40
 SIN = math.sin(math.radians(LAYOUT["elevation"]))
+ISO = LAYOUT["elevation"]      # 모든 화면이 함께 쓰는 아이소메트릭 카메라: 30도 내려다보면 네모 바닥이 가로:세로 2:1 마름모가 된다
+FRONT = 45                     # 자동차와 건물은 마름모의 변을 따라 오른쪽 아래(45) 또는 왼쪽 아래(-45)를 본다
+SCENE = LAYOUT["scene"]        # 마을·산책길 바닥 타일(게임의 scripts/iso.gd와 함께 쓴다)
 CANVAS = (2560, 1440)          # 월드맵 그림(화면 1920x1080의 바깥까지)
 IDS = list(LAYOUT["villages"])
 rng = random.Random(7)
@@ -60,6 +64,16 @@ def mat(color, rough=.55, glow=0.0, bump=.12):
         nt.links.new(b.outputs["Normal"], p.inputs["Normal"])
     _mats[key] = m
     return m
+
+
+def mesh(verts, faces):
+    """점과 면으로 물건을 바로 만든다(bpy.ops는 물건이 많아질수록 느려진다)"""
+    me = bpy.data.meshes.new("m")
+    me.from_pydata(verts, [], faces)
+    me.update()
+    o = bpy.data.objects.new("m", me)
+    bpy.context.collection.objects.link(o)
+    return o
 
 
 class Group:
@@ -111,19 +125,25 @@ class Group:
         return o
 
     def box(self, at, size, color, r=.06, rot=(0, 0, 0), **kw):
-        bpy.ops.mesh.primitive_cube_add(size=1)
-        o = bpy.context.object
-        o.data.transform(__import__("mathutils").Matrix.Diagonal((*size, 1)))
+        a, b, c = (v / 2 for v in size)
+        o = mesh([(x, y, z) for z in (-c, c) for x, y in ((-a, -b), (a, -b), (a, b), (-a, b))],
+                 [(3, 2, 1, 0), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)])
         return self._bevel(self.add(o, at, color, rot, **kw), min(r, min(size) * .48))
 
     def cyl(self, at, radius, h, color, r=.04, top=None, rot=(0, 0, 0), n=40, **kw):
-        bpy.ops.mesh.primitive_cone_add(vertices=n, radius1=radius, radius2=radius if top is None else top, depth=h)
-        o = self.add(bpy.context.object, at, color, rot, **kw)
+        spin = [(math.sin(i * math.tau / n), math.cos(i * math.tau / n)) for i in range(n)]
+        up = radius if top is None else top
+        o = mesh([(x * q, y * q, z) for q, z in ((radius, -h / 2), (up, h / 2)) for x, y in spin],
+                 [tuple(range(n)), tuple(range(2 * n - 1, n - 1, -1))] + [(i, n + i, n + (i + 1) % n, (i + 1) % n) for i in range(n)])
+        self.add(o, at, color, rot, **kw)
         return self._bevel(o, min(r, h * .45)) if r else o
 
     def ring(self, at, radius, thick, color, rot=(0, 0, 0), **kw):
-        bpy.ops.mesh.primitive_torus_add(major_radius=radius, minor_radius=thick, major_segments=48, minor_segments=16)
-        return self.add(bpy.context.object, at, color, rot, **kw)
+        A, B = 48, 16
+        ring = [((radius + thick * math.cos(v)) * math.cos(u), (radius + thick * math.cos(v)) * math.sin(u), thick * math.sin(v))
+                for u in [i * math.tau / A for i in range(A)] for v in [j * math.tau / B for j in range(B)]]
+        o = mesh(ring, [(i * B + j, (i + 1) % A * B + j, (i + 1) % A * B + (j + 1) % B, i * B + (j + 1) % B) for i in range(A) for j in range(B)])
+        return self.add(o, at, color, rot, **kw)
 
     def flat(self, points, at, h, color, rot=(0, 0, 0), curved=True, bevel=.02, **kw):
         """점들을 이은 납작한 판. curved면 부드럽게 잇는다"""
@@ -200,6 +220,8 @@ def ortho(width, elevation, center=(0, 0, 0)):
 def render(size, transparent=False, factor=1.0):
     s = bpy.context.scene
     s.render.resolution_x, s.render.resolution_y = size
+    if size[0] >= 2000 and not PREVIEW:      # 넓은 배경은 잡음 제거만으로 충분하다
+        s.cycles.samples = min(s.cycles.samples, 20)
     s.render.resolution_percentage = int(100 * factor * (.5 if PREVIEW else 1))
     s.render.film_transparent = transparent
     f = tempfile.mktemp(suffix=".png")
@@ -233,39 +255,35 @@ def save(im, name, quality=92):
     print("저장", name, im.size, flush=True)
 
 
-def ground(px, z=0.0):
-    """화면 좌표(px) → 땅 위의 3D 자리"""
-    return ((px[0] - 960) / 100, (540 - px[1]) / 100 / SIN, z)
-
-
 # ---------------------------------------------------------------- 자연물
 
 def tree(g, at, s=1.0, color="4FAE3F", fruit=None):
-    t = Group(at, rng.uniform(0, 360), s, g)
-    t.cyl((0, 0, .25), .11, .5, "9A6238", top=.08)
-    for x, y, z, r in [(0, 0, .85, .42), (.26, .1, .68, .3), (-.24, .14, .7, .3), (0, -.26, .68, .3), (.05, .1, 1.1, .28)]:
-        t.blob((x, y, z), (r, r, r * .92), color, bump=.5)
+    """네모난 블록을 쌓은 나무"""
+    t = Group(at, FRONT, s, g)
+    t.box((0, 0, .22), (.2, .2, .46), "9A6238", r=.04)
+    for x, y, z, w, h in [(0, 0, .72, .8, .56), (.05, -.04, 1.12, .56, .36), (-.34, .22, .56, .32, .32), (.36, .26, .62, .3, .3)]:
+        t.box((x, y, z), (w, w, h), color, r=.09, bump=.35)
+    t.box((-.1, -.1, 1.31), (.22, .22, .1), "8FDB62", r=.04)
     if fruit:
-        for i in range(7):
-            a = i * 2.4
-            t.blob((.4 * math.cos(a), .4 * math.sin(a), .62 + .09 * i), (.07,) * 3, fruit)
+        for x, y, z in ((-.2, -.41, .8), (.18, -.41, .62), (.41, -.12, .84), (.41, .2, .6), (.08, -.33, 1.14)):
+            t.box((x, y, z), (.12, .12, .12), fruit, r=.05, bump=0)
 
 
 def pine(g, at, s=1.0):
-    t = Group(at, 0, s, g)
-    t.cyl((0, 0, .15), .09, .3, "9A6238")
-    for z, r in [(.45, .42), (.78, .33), (1.08, .22)]:
-        t.cyl((0, 0, z), r, .48, "3F9B4C", r=.08, top=.05, bump=.4)
+    t = Group(at, FRONT, s, g)
+    t.box((0, 0, .14), (.17, .17, .28), "9A6238", r=.03)
+    for z, w in [(.42, .74), (.74, .54), (1.03, .34)]:
+        t.box((0, 0, z), (w, w, .3), "3F9B4C", r=.07, bump=.3)
+        t.box((0, 0, z + .15), (w * .8, w * .8, .05), "63BF62", r=.02, bump=.2)
 
 
 def bush(g, at, s=1.0, color="55B446", dots=None):
-    t = Group(at, rng.uniform(0, 360), s, g)
-    for x, y, r in [(0, 0, .28), (.24, .04, .2), (-.22, .08, .21), (.03, -.2, .2)]:
-        t.blob((x, y, r * .7), (r, r, r), color, bump=.5)
+    t = Group(at, FRONT, s, g)
+    for x, y, w, h in [(0, 0, .46, .4), (.27, .06, .3, .26), (-.28, .08, .32, .28), (.05, -.27, .28, .22)]:
+        t.box((x, y, h / 2), (w, w, h), color, r=.08, bump=.35)
     if dots:
-        for i in range(6):
-            a = i * 1.05
-            t.blob((.24 * math.cos(a), .24 * math.sin(a), .3), (.055, .055, .055), dots)
+        for x, y, z in ((-.12, -.12, .41), (.13, .08, .41), (.28, .02, .27), (-.28, 0, .29), (.05, -.28, .23), (-.1, -.24, .22)):
+            t.box((x, y, z), (.1, .1, .08), dots, r=.035, bump=0)
 
 
 def flower(g, at, color="FFFFFF", s=1.0):
@@ -275,10 +293,6 @@ def flower(g, at, color="FFFFFF", s=1.0):
         a = i * math.tau / 5
         t.blob((.085 * math.cos(a), .085 * math.sin(a), .2), (.06, .06, .035), color)
     t.blob((0, 0, .22), (.05, .05, .04), "FFD93D")
-
-
-def rock(g, at, s=.2, color="C9C2BC"):
-    g.blob((at[0], at[1], at[2] + s * .3), (s, s * .8, s * .65), color, e=.8, rot=(0, 0, rng.uniform(0, 180)), bump=.4)
 
 
 def boat(g, at, hull="F2A93B", s=1.0):
@@ -345,19 +359,14 @@ def mini_car(g, at, color, turn=0, s=.4):
 
 def v_garage(g):
     b = Group((.15, .35, 0), 0, 1, g)
-    arch = lambda w, h: [(-w, 0), (-w, h * .55), (-w * .8, h * .86), (0, h), (w * .8, h * .86), (w, h * .55), (w, 0)]
-    def slab(w, h, y, d, c):
-        # 아래가 평평한 둥근 지붕 모양
-        pts = [(-w, 0)] + [(w * math.copysign(abs(math.cos(t)) ** .7, math.cos(t)), h * .5 + h * .5 * math.sin(t) ** .7) for t in [math.pi * (1 - i / 24) for i in range(25)]] + [(w, 0)]
-        b.flat(pts, (0, y, 0), d / 2, c, (90, 0, 0), curved=False, bevel=.05)
-    slab(1.08, 1.5, 0, 1.5, "F58A2E")
-    slab(1.2, 1.66, .12, 1.25, "D9502B")
-    slab(1.02, 1.42, -.02, 1.6, "F58A2E")
-    slab(.8, 1.16, -.76, .16, "FFE3BF")
-    slab(.66, 1.02, -.8, .16, "4A3A3A")
+    b.box((0, .05, .62), (2.1, 1.55, 1.24), "F58A2E", r=.07)          # 네모난 몸통에 계단 지붕
+    b.box((0, .05, 1.3), (2.34, 1.78, .16), "D9502B", r=.05); b.box((0, .1, 1.5), (1.8, 1.3, .28), "E8602F", r=.06); b.box((0, .14, 1.74), (1.2, .85, .22), "D9502B", r=.06)
+    b.box((.62, .3, 1.98), (.24, .24, .5), "FFE3BF", r=.04); b.box((.62, .3, 2.24), (.32, .32, .08), "D9502B", r=.03)
+    b.box((0, -.74, .5), (1.56, .14, 1.0), "FFE3BF", r=.05)
+    b.box((0, -.79, .45), (1.3, .12, .9), "4A3A3A", r=.04)
     for i in range(3):
-        b.box((0, -.9, .98 - i * .1), (1.05 - .0 * i, .05, .08), "D8D2DC", r=.02)
-    mini_car(b, (0, -1.0, .02), "4AA3F0", 0, .36)
+        b.box((0, -.86, .86 - i * .1), (1.26, .05, .08), "D8D2DC", r=.02)
+    mini_car(b, (0, -1.1, .02), "4AA3F0", 0, .4)
     g.cyl((-1.35, -.1, .7), .07, 1.4, "A86B38")
     s = Group((-1.35, -.15, 1.65), 0, 1, g)
     s.box((0, 0, 0), (.98, .14, .98), "C4481F", r=.1)
@@ -422,10 +431,10 @@ def bolt(g, at, s, color):
 
 def v_tuning(g):
     b = Group((.15, .5, 0), 0, 1, g)
-    b.cyl((0, 0, .5), .82, 1.0, "D9C2F7", r=.08)
-    b.blob((0, 0, 1.0), (.98, .98, .82), "9B4DE0", rough=.35)
-    b.ring((0, 0, 1.02), .9, .1, "B77BF0")
-    b.cyl((0, 0, 1.84), .14, .12, "B77BF0"); b.blob((0, 0, 1.95), (.12,) * 3, "C99BFF")
+    b.box((0, 0, .5), (1.6, 1.5, 1.0), "D9C2F7", r=.08)              # 네모 상자를 쌓은 지붕
+    for i, (w, c) in enumerate(((1.84, "9B4DE0"), (1.44, "B77BF0"), (1.04, "9B4DE0"), (.6, "B77BF0"))):
+        b.box((0, 0, 1.1 + i * .25), (w, w * .95, .27), c, r=.08, rough=.35)
+    b.star((0, -.1, 2.24), .26, "FFC93D", .05)
     b.box((0, -.78, .38), (.56, .16, .76), "F4E9FF", r=.07); b.box((0, -.84, .34), (.4, .12, .64), "5B3A78", r=.05)
     awning(b, (0, -.86, .86), .95, "FFFFFF", "9B4DE0")
     for k, c in ((-1, "FFC93D"), (1, "4AA3F0")):
@@ -498,16 +507,16 @@ def v_cinema(g):
 
 def v_study(g):
     h = Group((-.35, .8, 0), 0, 1, g)
-    h.cyl((0, 0, .45), .72, .9, "FFF1D6", r=.08)
-    h.blob((0, 0, .9), (.9, .9, .72), "3FA84A", rough=.45)
-    h.ring((0, 0, .92), .82, .09, "2F8F3E")
+    h.box((0, 0, .45), (1.36, 1.3, .9), "FFF1D6", r=.07)
+    for i, (w, c) in enumerate(((1.66, "3FA84A"), (1.26, "57BE57"), (.84, "3FA84A"))):
+        h.box((0, 0, 1.0 + i * .25), (w, w * .95, .27), c, r=.08, rough=.45)
     for k in (-1, 1):
-        h.blob((k * .16, 0, 1.78), (.2, .1, .06), "7EDC5A", rot=(0, -k * 25, 0))
-    h.cyl((0, 0, 1.66), .035, .2, "5CBF45")
+        h.box((k * .16, 0, 1.84), (.3, .16, .1), "7EDC5A", r=.04, rot=(0, -k * 25, 0))
+    h.box((0, 0, 1.7), (.07, .07, .2), "5CBF45", r=.02)
     h.box((0, -.68, .34), (.46, .14, .68), "7CC94A", r=.12); h.box((0, -.73, .3), (.32, .12, .54), "8A4F2C", r=.08)
     h.blob((.1, -.8, .3), (.025,) * 3, "FFD93D")
     for k in (-1, 1):
-        h.box((k * .46, -.53, .5), (.24, .08, .28), "FFD36B", r=.06, rot=(0, 0, k * 40), glow=.3)
+        h.box((k * .46, -.65, .5), (.26, .08, .28), "FFD36B", r=.05, glow=.3)
     bk = Group((0, -.74, 1.2), 0, 1, h)
     for k in (-1, 1):
         bk.box((k * .12, 0, 0), (.25, .05, .24), "FFFFFF", r=.02, rot=(-28, k * 8, 0))
@@ -777,125 +786,153 @@ def s_camper(g, paint, happy, spin):
 
 SHOP = {"truck": s_truck, "bus": s_bus, "police": s_police, "fire": s_fire, "sports": s_sports, "camper": s_camper}
 
-CAST = {"guide": (c_guide, -30), "friend_bus": (c_bus, -36), "friend_fire": (c_fire, -36), "friend_police": (c_police, -36), "friend_baby": (c_baby, -36)}
+CAST = {"guide": c_guide, "friend_bus": c_bus, "friend_fire": c_fire, "friend_police": c_police, "friend_baby": c_baby}      # 왼쪽 아래를 본다
 
 # ---------------------------------------------------------------- 장면
 
-SAND = [(40, 430), (70, 260), (230, 160), (480, 110), (700, 130), (840, 60), (1120, 50), (1290, 130), (1540, 90), (1790, 190), (1890, 370),
-        (1870, 540), (1760, 610), (1850, 740), (1850, 930), (1700, 1030), (1420, 1060), (1230, 1110), (1190, 1400), (780, 1400), (770, 1110), (560, 1060), (260, 1050), (70, 960), (30, 790), (120, 640)]
+TILE = LAYOUT["tile"]          # 지도 타일 한 장의 화면 크기(가로, 세로)
+SIDE = TILE[0] / 100 / math.sqrt(2)      # 타일 한 변의 길이(3D 단위. 지도는 1단위가 100px)
 
 
-def bezier(road, n=24):
-    p = [LAYOUT["nodes"][road["from"]], *road["bend"], LAYOUT["nodes"][road["to"]]]
-    out = []
-    for i in range(n + 1):
-        t = i / n
-        w = ((1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t ** 3)
-        out.append(tuple(sum(w[k] * p[k][a] for k in range(4)) for a in (0, 1)))
+def cell(i, j, z=0.0, side=SIDE):
+    """타일 (i, j)의 가운데. i가 늘면 화면 오른쪽 아래로, j가 늘면 왼쪽 아래로 간다"""
+    k = side / math.sqrt(2)
+    return ((i - j) * k, -(i + j) * k, z)
+
+
+def tiles(g, cells, side, top, thick, color, gap=.0, r=.03, **kw):
+    """같은 색 타일을 한 덩어리로 만든다(그리는 물건 수를 줄인다)"""
+    cells = list(cells)
+    if not cells:
+        return
+    h, verts, faces = (side - gap) / math.sqrt(2), [], []
+    for i, j in cells:
+        x, y, _ = cell(i, j, 0, side)
+        n = len(verts)
+        for z in (top - thick, top):
+            verts += [(x, y - h, z), (x + h, y, z), (x, y + h, z), (x - h, y, z)]
+        faces += [(n + 4, n + 5, n + 6, n + 7), (n, n + 1, n + 5, n + 4), (n + 1, n + 2, n + 6, n + 5), (n + 2, n + 3, n + 7, n + 6), (n + 3, n, n + 4, n + 7)]
+    me = bpy.data.meshes.new("tiles")
+    me.from_pydata(verts, [], faces)
+    me.update()
+    o = bpy.data.objects.new("tiles", me)
+    bpy.context.collection.objects.link(o)
+    g.add(o, (0, 0, 0), color, smooth=False, **kw)
+    if r:
+        g._bevel(o, r)
+
+
+def checker(g, cells, side, top, thick, a, b, **kw):
+    """두 색이 번갈아 놓인 바닥"""
+    cells = list(cells)
+    tiles(g, [c for c in cells if sum(c) % 2 == 0], side, top, thick, a, **kw)
+    tiles(g, [c for c in cells if sum(c) % 2], side, top, thick, b, **kw)
+
+
+GRASS = ("8ED14A", "82C740")
+ROAD = ("F7E3B5", "F1D9A4")
+
+
+def ground_cells(px):
+    """화면 좌표 → 지도 타일 번호(소수)"""
+    u, v = (px[0] - 960) / TILE[0] * 2, (px[1] - 540) / TILE[1] * 2
+    return (u + v) / 2, (v - u) / 2
+
+
+def road_cells(road):
+    """길이 지나는 타일. 길은 타일 줄을 따라 곧게만 간다"""
+    (i, j), (k, l) = ([round(c) for c in ground_cells(LAYOUT["nodes"][road[e]])] for e in ("from", "to"))
+    di, dj = (k > i) - (k < i), (l > j) - (l < j)
+    out = [(i, j)]
+    while (i, j) != (k, l):
+        i, j = i + di, j + dj
+        out.append((i, j))
     return out
-
-
-def shrink(points, d):
-    cx, cy = 960, 600
-    out = []
-    for i, (x, y) in enumerate(points):
-        a, b = points[i - 1], points[(i + 1) % len(points)]
-        tx, ty = b[0] - a[0], b[1] - a[1]
-        n = math.hypot(tx, ty)
-        out.append((x - ty / n * d, y + tx / n * d))
-    return out
-
-
-def plan(points):
-    return [ground(p)[:2] for p in points]
-
-
-def water_pool(g, px, rx, ry):
-    p = [(px[0] + rx * (1 + .1 * math.sin(i * 2.1)) * math.cos(i * math.tau / 12), px[1] + ry * (1 + .1 * math.sin(i * 2.1)) * math.sin(i * math.tau / 12)) for i in range(12)]
-    g.flat(plan([(px[0] + (x - px[0]) * 1.12, px[1] + (y - px[1]) * 1.16) for x, y in p]), (0, 0, .0), .01, "E9CF97", bevel=.03)
-    g.flat(plan(p), (0, 0, .02), .015, "4FC3E8", bevel=.01, rough=.12, bump=.4)
-    for i in range(0, 12, 2):
-        q = ground((px[0] + (p[i][0] - px[0]) * 1.1, px[1] + (p[i][1] - px[1]) * 1.13), .0)
-        rock(g, q, rng.uniform(.09, .14))
 
 
 def do_map():
     reset()
-    ortho(CANVAS[0] / 100, LAYOUT["elevation"])
+    ortho(CANVAS[0] / 100, ISO)
     g = Group()
-    g.box((0, 0, -.62), (60, 60, .1), "35B5DC", r=0, rough=.2, bump=.8)
-    g.flat(plan(shrink(SAND, -46)), (0, 0, -.56), .0, "6FD3EA", bevel=.0, rough=.3)
-    g.flat(plan(shrink(SAND, -20)), (0, 0, -.54), .0, "D8F6FB", bevel=.0, rough=.4)
-    g.flat(plan(SAND), (0, 0, -.42), .1, "F3D9A2", bevel=.14, bump=.3)
-    g.flat(plan(shrink(SAND, 42)), (0, 0, -.2), .1, "86C940", bevel=.1, bump=.45)
-    for x, y, k in ((420, 560, 2.0), (1300, 420, 1.8), (1600, 640, 1.9), (350, 300, 1.4), (820, 330, 1.5), (640, 780, 1.7), (1240, 800, 1.5), (1660, 310, 1.2)):
-        g.blob(ground((x, y), -.03), (k, k * .8, .05), "9AD552", bump=.4)
-    for i, road in enumerate(LAYOUT["roads"]):       # 겹치는 곳이 얼룩지지 않게 조금씩 높인다
-        pts = [ground(p, i * .003) for p in bezier(road)]
-        w = LAYOUT["road_width"] / 200
-        g.tube(pts, w + .07, "D9B877", .10, (0, 0, -.02)); g.tube(pts, w, "F7E3B5", .13)
-        for q in (pts[0], pts[-1]):
-            g.blob((q[0], q[1], -.02), (w + .07, w + .07, .046), "D9B877"); g.blob(q, (w, w, .0563), "F7E3B5")
-    for road in LAYOUT["roads"]:       # 가운데 점선
-        pts = [Vector(ground(p, .06)) for p in bezier(road, 200)]
-        run, on = 0.0, False
-        for a, b in zip(pts, pts[1:]):
-            run += (b - a).length
-            if run > .56:
-                run = 0
-                far = all((Vector(ground(LAYOUT["nodes"][n], .06)) - a).length > .55 for n in LAYOUT["nodes"])
-                if far:
-                    g.box(tuple(a), (.26, .07, .02), "FFFFFF", r=.01, rot=(0, 0, math.degrees(math.atan2(b.y - a.y, b.x - a.x))))
-    water_pool(g, (760, 660), 90, 46)
-    water_pool(g, (1190, 700), 84, 42)
-    boat(g, ground((1200, 700), .05), "F04A3C", .7)
-    for x, y in ((735, 650), (785, 672)):
-        g.blob(ground((x, y), .06), (.12, .12, .015), "5CBF45")
-    for x, y, s in ((600, 290, 1.0), (650, 350, .8), (150, 330, 1.0), (690, 225, .9), (1240, 250, 1.0), (1290, 330, .8), (1800, 330, .9), (170, 660, 1.0), (590, 640, .95), (1330, 640, 1.0), (1680, 620, 1.0), (1790, 860, 1.0), (640, 1010, .9), (1280, 1010, .9), (130, 880, .95)):
-        tree(g, ground((x, y)), s, rng.choice(("4FAE3F", "5DBB45", "3F9F45")), rng.choice((None, None, "F04A3C")))
-    for x, y, s in ((110, 390, 1.0), (545, 240, 1.0), (735, 300, .8), (1390, 210, 1.0), (1850, 480, .9), (1740, 690, .9), (110, 760, .9)):
-        pine(g, ground((x, y)), s)
-    for x, y in ((700, 420), (820, 480), (1110, 470), (840, 740), (1070, 760), (520, 590), (250, 620), (1420, 590), (1560, 590), (840, 1010), (1090, 1000), (560, 980), (1330, 960), (210, 1000), (1650, 1000)):
-        bush(g, ground((x, y)), rng.uniform(.7, 1.1), rng.choice(("55B446", "6CC24A")), rng.choice((None, "FFFFFF", "FF8FC0", "FFD93D")))
-    for i in range(46):
-        x, y = rng.uniform(130, 1790), rng.uniform(210, 1000)
-        near = min(math.hypot(x - q[0], y - q[1]) for r in LAYOUT["roads"] for q in bezier(r))
-        home = min(max(abs(x - v["at"][0]) / 230, abs(y - v["at"][1]) / 150) for v in LAYOUT["villages"].values())
-        if near > 75 and home > 1:
-            flower(g, ground((x, y)), rng.choice(("FFFFFF", "FF8FC0", "FFB347", "C99BFF", "FF7A6B")), rng.uniform(.9, 1.3))
-    clear = lambda x, y, d: min(math.hypot(x - q[0], y - q[1]) for r in LAYOUT["roads"] for q in bezier(r)) > d and min(max(abs(x - v["at"][0]) / 230, abs(y - v["at"][1]) / 150) for v in LAYOUT["villages"].values()) > 1
-    for i in range(300):               # 잔디 포기: 밝은 풀과 짙은 풀이 무늬를 만든다
-        x, y = rng.uniform(130, 1790), rng.uniform(210, 1000)
-        if clear(x, y, 62):
-            for k in (-1, 0, 1):
-                g.blob((*ground((x + k * 5, y))[:2], .03), (.018, .018, .075), ("A9E35F", "6DB83A")[i % 2], rot=(0, k * 28, 0), bump=0)
-    for (x, y), cs in zip(((700, 470), (1130, 420), (930, 560), (470, 640), (1480, 640), (780, 860), (1130, 880), (1010, 260), (330, 560), (1600, 560)), (("FF8FC0", "FFFFFF"), ("FFD93D", "FF9F45"), ("C99BFF", "FFFFFF"), ("FF7A6B", "FFD93D"), ("FFFFFF", "9FC8FF")) * 2):
-        for i in range(12):            # 줄지어 심은 꽃밭
-            px, py = x + (i % 4 - 1.5) * 20 + (i // 4) * 8, y + (i // 4 - 1) * 17
-            if clear(px, py, 66):
-                flower(g, ground((px, py)), cs[i // 4 % 2], 1.25)
-    for x, y, c in ((60, 610, "FF8A80"), (25, 700, "C9C2BC"), (1880, 640, "FF8A80"), (1910, 700, "C9C2BC"), (330, 1075, "FF8A80"), (1880, 1010, "C9C2BC"), (520, 85, "C9C2BC"), (1330, 70, "FF8A80")):
-        rock(g, ground((x, y + 35), -.55), rng.uniform(.24, .36), c)
-    boat(g, ground((-90, 480), -.5), "F2A93B", 1.2); boat(g, ground((2010, 800), -.5), "2F6FC0", 1.2); boat(g, ground((1880, 110), -.5), "FF8FC0", .8)
-    for x, y, s in ((-160, 90, 1.5), (2080, 260, 1.4), (-130, 1130, 1.6), (2080, 1180, 1.6), (380, -70, 1.2), (1500, -90, 1.2)):
-        cloud(g, ground((x, y + 130), 2.0), s)
+    g.box((0, 0, -.72), (80, 80, .1), "35B5DC", r=0, rough=.2, bump=.8)
+    homes = {v: tuple(round(c) for c in ground_cells(LAYOUT["villages"][v]["at"])) for v in IDS}
+    yard = {(a + di, b + dj) for a, b in homes.values() for di in range(-2, 3) for dj in range(-2, 3)}
+    roads = {c for r in LAYOUT["roads"] for c in road_cells(r)}
+    wide = lambda cells, n: {(i + a, j + b) for i, j in cells for a in range(-n, n + 1) for b in range(-n, n + 1) if abs(a) + abs(b) <= n + 1}
+    land = wide(yard, 1) | wide(roads, 2)
+    land |= {(i, j) for i in range(-9, 13) for j in range(-9, 13) if abs(i - j) <= 11 and -6 <= i + j <= 11}
+    pond = {(-4, 8), (-5, 8), (-4, 7), (-5, 7), (-3, 7), (8, -4), (8, -5), (7, -4), (7, -5), (7, -3)}
+    land |= wide(pond, 1)
+    sand = wide(land, 1) - land
+    for d, z, c in ((2, -.66, "62CCE8"), (1, -.63, "A9EAF6")):
+        tiles(g, wide(sand | land, d), SIDE, z, .02, c, r=0, rough=.3, bump=0)
+    checker(g, sand, SIDE, -.2, .6, "F6DFAA", "F1D79C", bump=.2)
+    tiles(g, land, SIDE, -.13, .6, "B98452", bump=.3)
+    checker(g, land - roads - yard - pond, SIDE, 0, .16, *GRASS, bump=.3)
+    checker(g, yard, SIDE, 0, .16, "9BDB5A", "93D452", bump=.3)
+    checker(g, roads - yard, SIDE, .01, .17, *ROAD, r=.02)
+    tiles(g, pond, SIDE, -.07, .06, "4FC3E8", r=0, rough=.1, bump=.5)
+    boat(g, cell(-4.4, 7.6, -.04), "F04A3C", .6); boat(g, cell(7.4, -4.4, -.04), "FFD93D", .6)
+    for r in LAYOUT["roads"]:          # 가운데 점선
+        cells = road_cells(r)
+        for (i, j), (k, l) in zip(cells, cells[1:]):
+            if {(i, j), (k, l)} <= roads - yard:
+                g.box(cell((i + k) / 2, (j + l) / 2, .03), (.3, .07, .02), "FFFFFF", r=.01, rot=(0, 0, -45 if j == l else 45))
+    full = yard | roads | pond
+    free = sorted(land - full)
+    edge = [c for c in free if any((c[0] + a, c[1] + b) not in land for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1)))]
+    # 자동차와 마을을 가리지 않게, 큰 나무는 길 바로 앞(아래쪽) 타일에 두지 않는다
+    front = {(i + a, j + b) for i, j in yard for a in (0, 1, 2) for b in (0, 1, 2)}      # 마을 판 바로 앞도 비운다
+    hides = front | wide(pond, 1) | {(i + a, j + a) for i, j in roads for a in (1, 2)} | {(i + a + b, j + a) for i, j in roads for a in (1,) for b in (0, 1)} | {(i, j + 1) for i, j in roads}
+    rng.shuffle(free)
+    for n, (i, j) in enumerate(free):
+        at = cell(i, j)
+        if (i, j) not in hides and ((i, j) in edge and n % 3 or n % 5 == 0):
+            if n % 4 == 0:
+                pine(g, at, rng.uniform(.8, 1.05))
+            else:
+                tree(g, at, rng.uniform(.7, .95), rng.choice(("4FAE3F", "5DBB45", "3F9F45")), rng.choice((None, None, "F04A3C", "FF9F45")))
+        elif (i, j) in wide(pond, 1):          # 물가는 비워서 연못이 보이게
+            continue
+        elif n % 3 == 1:
+            for a, b in ((-.22, -.2), (.2, -.22), (0, .2)):
+                flower(g, cell(i + a, j + b), rng.choice(("FFFFFF", "FF8FC0", "FFD93D", "C99BFF", "FF7A6B")), 1.35)
+        elif n % 3 == 2:
+            bush(g, at, rng.uniform(.6, .85), rng.choice(("55B446", "6CC24A")), rng.choice((None, "FFFFFF", "FF8FC0", "FFD93D")))
+    for i, j, c in ((-14, 3, "FF8A80"), (3, -14, "C9C2BC"), (15, 3, "FF8A80"), (3, 15, "C9C2BC"), (-11, -1, "C9C2BC"), (-1, -11, "FF8A80")):
+        g.box(cell(i, j, -.5), (.6, .5, .4), c, r=.1, rot=(0, 0, 20), bump=.4); g.box(cell(i + .5, j, -.55), (.32, .3, .25), c, r=.08, bump=.4)
+    boat(g, cell(-13, 1, -.6), "F2A93B", 1.2); boat(g, cell(13, -7, -.6), "2F6FC0", 1.2); boat(g, cell(1, -13, -.6), "FF8FC0", .8)
     im = render(CANVAS)
     print("바다색", im.resize((1, 1), box=(0, im.height * .55, 40, im.height * .8)).getpixel((0, 0)))
     save(im.convert("RGB"), "map", 90)
 
 
+VILLAGE_VIEW = 6.9             # 마을 그림의 폭(단위). 게임은 scripts/iso.gd의 VILLAGE_UNIT으로 크기를 맞춘다
+VILLAGE_UP = .8                # 그림 가운데의 높이
+
+
 def do_villages():
+    """마을 건물 묶음: 두꺼운 마름모 판 위에 올린 모형. 월드맵과 마을 화면이 함께 쓴다"""
     for vid in IDS:
         reset()
-        v = LAYOUT["villages"][vid]
-        ortho(6.4, LAYOUT["elevation"], (0, 0, .55 / math.cos(math.radians(LAYOUT["elevation"]))))   # 그림 가운데 = 마당에서 55px 위
+        ortho(VILLAGE_VIEW, ISO, (0, 0, VILLAGE_UP))
         bpy.ops.mesh.primitive_plane_add(size=30)
         bpy.context.object.is_shadow_catcher = True
         bpy.context.object.data.materials.append(mat("86C940"))
-        VILLAGES[vid](Group((0, 0, 0), v["turn"]))
-        save(render((1280, 1100), True), f"village_{vid}")
+        g, (a, b) = Group(), THEME[vid]
+        g.box((0, 0, .03), (4.5, 4.5, .1), a, r=.05, rot=(0, 0, 45))
+        n = 5
+        checker(Group((0, 0, 0), 0, 1, g), [(i - n // 2, j - n // 2) for i in range(n) for j in range(n)], 4.24 / n, .12, .1, *PLAZA[vid], r=.015, bump=.05)
+        turn = LAYOUT["villages"][vid]["turn"]
+        k = math.radians(turn)
+        VILLAGES[vid](Group((.12 * math.sin(k), -.12 * math.cos(k), .12), turn, 1.06, g))
+        for x, y, z in ((0, 1.95, .8), (-1.95, .1, .62) if turn > 0 else (1.95, .1, .62), (0, -1.98, .5)):      # 판 모서리의 나무와 꽃
+            if vid != "cinema" or y < 0:
+                (tree if z > .55 else bush)(g, (x * 1.32, y * 1.32, .12), z, "4FAE3F", b if b != "FFFFFF" else "FF8FC0")
+        save(render((1380, 1200), True), f"village_{vid}")
 
 
+PLAZA = {"garage": ("FFE9C9", "FBDDB0"), "racing": ("8FD155", "84C74A"), "tuning": ("F0E2FF", "E4D0FB"), "cinema": ("6B6FA8", "61659C"), "study": ("A5DE66", "98D458")}
 THEME = {"garage": ("FF8A2E", "FFF1D6"), "racing": ("F04A3C", "FFFFFF"), "tuning": ("9B4DE0", "FFD1F0"), "cinema": ("3D55C8", "FFD93D"), "study": ("2F9A45", "FFF3B8")}
 
 
@@ -995,11 +1032,11 @@ def house(g, at, spec, lit, w=2.3):
     if shape == "gable":
         t.flat([(-w / 2 - .22, 0), (w / 2 + .22, 0), (0, 1.15)], (0, 0, 1.62), .98, roof, (90, 0, 0), curved=False, bevel=.09)
         t.box((w * .27, .2, 2.45), (.28, .28, .7), "FFFFFF", r=.05); t.box((w * .27, .2, 2.82), (.36, .36, .1), roof, r=.04)
-    elif shape == "round":
-        t.box((0, 0, 1.52), (w + .34, 2.0, .24), roof, r=.1); t.blob((0, 0, 1.6), (w / 2 + .14, .82, .95), roof, e=.8)
-    else:
-        t.box((0, 0, 1.52), (w + .34, 2.0, .24), "FFFFFF", r=.1); t.blob((0, 0, 1.58), (w / 2 + .1, .82, 1.2), roof); t.blob((0, 0, 2.8), (.14, .14, .16), "FFFFFF", bump=0)
-    sign(t, (0, -1.12 if shape == "gable" else -.92, 2.02), kind)
+    else:                          # 상자를 쌓은 지붕: round는 세 단, dome은 네 단
+        for k in range(3 if shape == "round" else 4):
+            q = 1 - k * (.26 if shape == "round" else .22)
+            t.box((0, 0, 1.6 + k * .27), ((w + .3) * q, 2.0 * q, .29), roof if k % 2 == 0 else "FFFFFF" if shape == "dome" else roof, r=.07)
+    sign(t, (0, -1.12 if shape == "gable" else -1.08, 2.02 if shape == "gable" else 1.86), kind)
     t.flat([(-.27, 0), (.27, 0), (.27, .62), (.19, .82), (0, .9), (-.19, .82), (-.27, .62)], (0, -.86, .2), .05, roof, (90, 0, 0), curved=False, bevel=.03)
     t.blob((.15, -.96, .6), (.045, .04, .045), "FFD93D", bump=0)
     for k in (-1, 1):
@@ -1010,88 +1047,95 @@ def house(g, at, spec, lit, w=2.3):
         planter(Group((x, -1.0, .52), 0, .62, t), (0, 0, 0), .95)
 
 
-def spot_px(at):
-    """마을 카메라에서 이 자리가 화면(1920x1080) 어디에 보이는지. 불빛 자리를 게임에 적을 때 쓴다"""
-    from bpy_extras.object_utils import world_to_camera_view
-    bpy.context.view_layer.update()
-    v = world_to_camera_view(bpy.context.scene, bpy.context.scene.camera, Vector(at))
-    return round(v.x * CANVAS[0] - 320), round((1 - v.y) * CANVAS[1] - 180)
-
-
-def lane(g, vid):
-    """산책길: 큰 건물 대신 집 세 채와 울타리, 벤치"""
-    a, b = THEME[vid]
-    xs = (-3.75, 0, 3.75)
-    for x, spec in zip(xs, HOUSES[vid]):
-        house(g, (x, 2.6, 0), spec, vid in NIGHT)
-        g.box((x, .55, .02), (.75, 2.6, .05), "F7E3B5", r=.02)
-        print("창문", vid, [spot_px((x + k * 2.3 * .325, 1.7, 1.0)) for k in (-1, 1)], flush=True)
-    for x0, x1 in ((-9.5, -4.7), (-2.75, -1.0), (1.0, 2.75), (4.7, 9.5)):
-        fence(g, (x0, .95, 0), (x1, .95, 0), "FFFFFF")
-    for x in (-1.9, 1.9):
-        tree(g, (x, 2.7, 0), 1.7, "5DBB45", a if vid != "cinema" else None)
-        bush(g, (x, 1.5, 0), 1.3, "55B446", b)
-
-
 def do_street(vid, walk=False):
-    """마을 화면 배경: 낮은 눈높이의 거리. 길은 화면 아래쪽을 가로지른다. walk면 그 마을의 산책길.
-    하늘은 비워 두고, 게임(scripts/scenery.gd)이 그 뒤에 하늘과 움직이는 구름을 그린다"""
+    """마을 화면(walk면 산책길)의 땅. 건물과 나무는 따로 그려 게임이 앞뒤 순서대로 놓는다. 1단위가 100px이다.
+    마을 땅은 뒤쪽 모서리에서 끝나고, 그 너머 하늘은 비워 둔다(scripts/scenery.gd가 하늘과 구름을 그린다)"""
     reset()
     s = bpy.context.scene
-    sun = bpy.data.lights["sun"]      # 햇빛은 더 세게, 그늘은 더 또렷하게
-    sun.energy, sun.angle = 3.7, math.radians(4)
-    s.world.node_tree.nodes["Background"].inputs[1].default_value = .54
-    c = bpy.data.cameras.new("c")
-    c.lens, c.clip_end = 42, 300
-    o = bpy.data.objects.new("c", c)
-    o.location, o.rotation_euler = (0, -11.5, 1.95), (math.radians(85), 0, 0)
-    bpy.context.collection.objects.link(o)
-    s.camera = o
+    spec = SCENE["lane" if walk else "village"]
+    side = SCENE["tile"][0] / 100 / math.sqrt(2)
+    ox, oy = spec["origin"]
+    ortho(CANVAS[0] / 100, ISO, ((960 - ox) / 100, -(540 - oy) / 100 / SIN, 0))
+    a, b = THEME.get(vid, ("FF8FC0", "FFFFFF"))
     g = Group()
-    g.box((0, 10, -.3), (120, 60, .6), "86C940", r=0, bump=.5)
-    g.box((0, -3.3, .02), (80, 3.5, .06), "D9B877", r=.02); g.box((0, -3.3, .05), (80, 3.2, .06), "F7E3B5", r=.02)
-    for i in range(-14, 15):
-        g.box((i * 1.3, -3.3, .085), (.65, .13, .01), "FFFFFF", r=0)
-    for x, y, r in ((-14, 26, 9), (0, 32, 10), (15, 27, 9.5), (-28, 30, 11), (30, 30, 11)):
-        g.blob((x, y, -2), (r, r * .6, r * .42), "9AD84F", bump=.2)
-    if walk:
-        lane(g, vid)
-    elif vid in VILLAGES:           # plain은 건물 없는 거리(시작 의식)
-        VILLAGES[vid](Group((0, 2.3, 0), 0, 1.4, g))
-    if vid in THEME:                # 마을 대표색: 길가 턱, 가로등, 꽃과 깃발 줄
-        a, b = THEME[vid]
-        for i in range(-16, 17):
-            g.box((i * .62, -1.62, .1), (.6, .2, .2), a if i % 2 else b, r=.05)
-        for x in (-5.35, -3.0, 3.0, 5.35):
-            g.cyl((x, .55, 1.35), .05, 2.7, "FFFFFF", r=.02); g.cyl((x, .55, .08), .15, .16, a)
-            g.blob((x, .55, 2.82), (.2, .2, .2), "FFF1C2", glow=1.4 if vid in NIGHT else .35, bump=0); g.blob((x, .55, 3.0), (.24, .24, .1), a)
-        for x0, x1 in ((-5.35, -3.0), (3.0, 5.35)):
-            pts = [(x0 + (x1 - x0) * t / 12, .55, 2.55 - 1.5 * (t / 12) * (1 - t / 12)) for t in range(13)]
-            g.tube(pts, .015, "FFFFFF")
-            for t in range(1, 12, 2):
-                x, y, z = pts[t]
-                g.flat([(-.14, 0), (.14, 0), (0, -.28)], (x, y - .03, z), .01, a if t % 4 == 1 else b, (90, 0, 0), curved=False, bevel=.012)
-    if vid == "study" and not walk:      # 학교: 둥근 시계와 깃발, 등교하는 자동차들
-        h = Group((-.49, 3.42, 0), 0, 1.4, g)
-        h.cyl((0, -.86, 1.12), .27, .1, "FFFFFF", rot=(80, 0, 0), r=.04); h.cyl((0, -.92, 1.13), .21, .06, "FFF6DC", rot=(80, 0, 0), r=.01)
-        h.box((0, -.97, 1.2), (.035, .03, .15), "4A4458", r=.01, rot=(-10, 0, 0)); h.box((.05, -.97, 1.14), (.12, .03, .035), "F04A3C", r=.01, rot=(-10, 0, 0))
-        for k in (-1, 1):
-            h.cyl((k * .5, -.68, 1.02), .13, .1, "FFFFFF", rot=(76, 0, k * 34), r=.03); h.cyl((k * .515, -.72, 1.03), .095, .08, "9FE0FF", rot=(76, 0, k * 34), r=.01, glow=.3)
-        for x, y, c, t in ((-3.9, 3.7, "FF8FC0", 28), (-5.3, 3.2, "FFC93D", 34), (4.0, 3.8, "4AA3F0", -26), (5.4, 3.3, "FF7A6B", -34)):
-            car(Group((x, y, 0), t, .5, g), mat(c, .3), happy=True)
-    for x, y, k in ((-6.2, 2.5, 1.9), (6.4, 2.8, 2.0), (-8.5, 5, 2.2), (9, 5.5, 2.2), (-4.8, 6, 1.8), (5, 6.5, 1.8), (-11, 3, 2), (11.5, 3, 2)):
-        tree(g, (x, y, 0), k, rng.choice(("4FAE3F", "5DBB45")), rng.choice((None, "F04A3C")))
-    for i in range(26):
-        x = rng.uniform(-9, 9)
-        flower(g, (x, rng.uniform(-6.3, -5.4) if i % 2 else rng.uniform(-1.2, -.6), 0), rng.choice((*THEME[vid], "FFFFFF") if vid in THEME else ("FFFFFF", "FF8FC0", "FFB347", "C99BFF")), 1.6)
-    for x in (-6.6, -5.1, 5.2, 6.8) if not walk else ():
-        bush(g, (x, .2, 0), 1.6, "55B446", rng.choice(("FFFFFF", "FF8FC0")))
-    if vid in NIGHT:                # 밤: 달빛만 남기고, 하늘에 별을 띄운다
-        night(s)
-        for x, y, z, k in [(rng.uniform(-19, 19), 28, rng.uniform(5.2, 9.6), rng.uniform(.07, .16)) for _ in range(60)]:
-            g.star((x, y, z), k, "FFF3C4", .01, glow=3, bump=0)
-        g.blob((-6.2, 27, 8.1), (.95, .3, .95), "FFF1C2", glow=1.6, bump=0); g.blob((-5.75, 26.6, 8.35), (.8, .3, .8), "232A6B", glow=.9, bump=0)
+    at = lambda i, j, z=0.0: cell(i, j, z, side)
+    seen = {(i, j) for i in range(-30, 31) for j in range(-30, 31)
+            if -470 < ox + (i - j) * SCENE["tile"][0] / 2 < 2390 and -320 < oy + (i + j) * SCENE["tile"][1] / 2 < 1500}
+    if not walk:                       # 뒤쪽 두 변에서 땅이 끝난다(길이 나가는 쪽은 이어진다)
+        seen = {(i, j) for i, j in seen if (i >= -8 or j >= 3) and (j >= -8 or i >= 3)}
+    if vid in ("plain", "night"):      # 시작 의식과 축하: 넓은 네모 광장
+        road = {(i, j) for i, j in seen if i + j >= 3}
+        curb = {(i, j) for i, j in seen if i + j == 2}
+    elif walk:
+        road = {(i, j) for i, j in seen if abs(i) <= 1 or abs(j) <= 1}
+        curb = {(i, j) for i, j in seen - road if min(abs(i), abs(j)) == 2}
+    else:                              # 건물 둘레를 도는 길과, 화면 밖으로 나가는 길
+        ring = lambda i, j: max(i if i >= 0 else -i - 1, j if j >= 0 else -j - 1)
+        road = {(i, j) for i, j in seen if ring(i, j) in (4, 5) or (j in (4, 5) and i < 0) or (i in (4, 5) and j < 0)}
+        curb = set()
+    grass = seen - road
+    checker(g, grass, side, 0, 1.0, *GRASS, bump=.25)
+    checker(g, road, side, -.04, 1.0, *ROAD, r=.02, bump=.06)
+    if vid not in ("plain", "night"):
+        for i, j in sorted(road):      # 길 가운데 점선
+            if walk:
+                ok = (j == 0 and abs(i) > 1 and i % 2 == 0, i == 0 and abs(j) > 1 and j % 2 == 0)
+                if any(ok):
+                    g.box(at(i, j, -.03), (.62, .13, .02), "FFFFFF", r=.01, rot=(0, 0, -45 if ok[0] else 45), bump=0)
+            elif (j == 4 and -40 < i <= 3 or j == -6 and -4 <= i <= 3) and i % 2 == 0:
+                g.box(at(i, j + .5, -.03), (.62, .13, .02), "FFFFFF", r=.01, rot=(0, 0, -45), bump=0)
+            elif (i == 4 and -40 < j <= 3 or i == -6 and -4 <= j <= 3) and j % 2 == 0:
+                g.box(at(i + .5, j, -.03), (.62, .13, .02), "FFFFFF", r=.01, rot=(0, 0, 45), bump=0)
+        for i, j in sorted(grass):     # 마을 대표색 길턱
+            for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                if (i + di, j + dj) in road:
+                    for k in (-.25, .25):
+                        x, y = i + di * .44 + abs(dj) * k, j + dj * .44 + abs(di) * k
+                        g.box(at(x, y, .03), (side * .5, .14, .14), a if (round(2 * (x + y)) % 2) else b, r=.03, rot=(0, 0, 45 if di else -45))
+        for i, j in sorted(grass):     # 길턱의 모서리
+            for di in (1, -1):
+                for dj in (1, -1):
+                    if (i + di, j) in road and (i, j + dj) in road or (i + di, j + dj) in road and (i + di, j) in grass and (i, j + dj) in grass:
+                        g.box(at(i + di * .44, j + dj * .44, .05), (.2, .2, .2), "FFFFFF", r=.04, rot=(0, 0, 45))
+    else:
+        for i, j in sorted(curb):
+            g.box(at(i, j, .0), (.5, .5, .1), a if i % 2 else b, r=.06, rot=(0, 0, 45))
+    keep = {tuple(c) for c in spec.get("solid", [])}
+    for i, j in sorted(grass):         # 낮은 꽃과 풀(자동차를 가리지 않는다)
+        if (i, j) in keep or not walk and vid in THEME and -4 <= i <= 3 and -4 <= j <= 3:
+            continue
+        k = rng.random()
+        if k < .12:
+            for x, y in ((-.2, -.16), (.18, -.2), (.02, .2)):
+                flower(g, at(i + x, j + y), rng.choice((a, b, "FFFFFF")), 1.5)
+        elif k < .4:
+            for x in (-.12, 0, .12):
+                g.box(at(i + x, j - x * .4, .07), (.05, .05, .18), "A9E35F" if k < .26 else "6DB83A", r=.015, rot=(0, x * 160, 0), bump=0)
+    if not walk:                       # 뒤쪽 모서리의 나무숲
+        for n in range(-8, 24):
+            for i, j in ((-8, n), (n, -8)):
+                if (i, j) in grass and (n < 3) and rng.random() < .8:
+                    (pine if rng.random() < .35 else tree)(g, at(i, j), rng.uniform(1.0, 1.35))
+    if vid in NIGHT:
+        night(s, .5, .72)
     save(render(CANVAS, True), f"{'lane' if walk else 'street'}_{vid}", 88)
+
+
+def do_houses(vid):
+    """산책길의 집 세 채. 왼쪽 두 채는 오른쪽 아래를, 마지막 한 채는 왼쪽 아래를 본다"""
+    sheet = Image.new("RGBA", (1560, 520))
+    for i, spec in enumerate(HOUSES[vid]):
+        reset()
+        ortho(5.2, ISO, (0, 0, 1.45))
+        bpy.ops.mesh.primitive_plane_add(size=30)
+        bpy.context.object.is_shadow_catcher = True
+        bpy.context.object.data.materials.append(mat("86C940"))
+        house(Group((0, 0, 0), -FRONT if i == 2 else FRONT, 1.18), (0, 0, 0), spec, vid in NIGHT)
+        if vid in NIGHT:
+            night(bpy.context.scene, .5, .72)
+        f = render((520, 520), True)
+        sheet.paste(f, (i * f.width, 0))
+    save(sheet, f"houses_{vid}")
 
 
 def car_frame(size, elevation, turn, width, lift, build=None, **kw):
@@ -1131,14 +1175,14 @@ def do_car_side():
 
 def do_cast(only=None):
     """안내자와 친구 자동차: 왼쪽 앞을 본다. 보통 얼굴과 기쁜 얼굴"""
-    for name, (build, turn) in CAST.items():
+    for name, build in CAST.items():
         if only and name != only:
             continue
         sheet = Image.new("RGBA", (1280, 640))
         for i in (0, 1):
             reset()
-            ortho(4.2, 14, (0, 0, 1.05))
-            build(Group((0, 0, 0), turn), bool(i))
+            ortho(4.2, ISO, (0, 0, 1.05))
+            build(Group((0, 0, 0), -FRONT), bool(i))
             f = render((640, 640), True)
             sheet = sheet.resize((f.width * 2, f.height)) if i == 0 else sheet
             sheet.paste(f, (i * f.width, 0))
@@ -1148,12 +1192,12 @@ def do_cast(only=None):
 def do_cast_run(name):
     """달리는 등장인물: 바퀴가 15도씩 구른 네 칸"""
     global ROLL
-    build, turn = CAST[name]
+    build, turn = CAST[name], -FRONT
     sheet = Image.new("RGBA", (1280, 1280))
     for i in range(4):
         reset()
         bpy.context.scene.cycles.samples = 8 if PREVIEW else 32
-        ortho(4.2, 14, (0, 0, 1.05))
+        ortho(4.2, ISO, (0, 0, 1.05))
         ROLL = math.radians(15 * i)
         build(Group((0, 0, 0), turn), False)
         f = render((640, 640), True)
@@ -1275,28 +1319,25 @@ def r_ball(g):
         g.blob((.27 * math.cos(a), .27 * math.sin(a) - .04, .5 + (.12 if i % 2 else -.12)), (.27, .27, .3), ("F04A3C", "FFD93D", "4AA3F0")[i % 3], rough=.25, bump=0)
 
 
-## 거리 소품: 만드는 법, 그림 크기, 화면 폭(모델 단위), 카메라 높이각, 가운데 높이, 돌린 각도
+## 거리 소품 만드는 법. 그림 크기, 화면 폭(모델 단위), 가운데 높이, 돌린 각도는 data/prop_shapes.json(게임과 함께 쓴다)
+PROP_SHAPES = json.loads((ROOT / "data/prop_shapes.json").read_text())
 PROPS = {
-    "bench": (lambda g: bench(g, (0, 0, 0)), (420, 300), 2.0, 14, .55, 16), "lamp": (r_lamp, (200, 640), 1.06, 10, 1.6, 0), "flag": (r_flag, (360, 600), 1.86, 10, 1.45, 0),
-    "mailbox": (r_mailbox, (280, 400), 1.5, 12, .92, 14), "balloons": (r_balloons, (300, 560), 1.72, 8, 1.52, 0), "fountain": (r_fountain, (520, 440), 2.7, 16, .9, 0),
-    "planter": (lambda g: planter(g, (0, 0, 0), 1.5), (400, 220), 1.8, 18, .28, 0), "tree": (lambda g: tree(g, (0, 0, 0), 2.0, "5DBB45", "F04A3C"), (480, 600), 2.45, 10, 1.4, 0),
-    "bush": (lambda g: bush(g, (0, 0, 0), 2.0, "55B446", "FFFFFF"), (400, 300), 2.1, 14, .45, 0), "can": (r_can, (360, 280), 2.2, 10, .62, 0),
-    "bloom": (r_bloom, (300, 360), 1.375, 8, .78, 0), "wilt": (lambda g: r_bloom(g, False), (300, 360), 1.375, 8, .78, 0),
-    "gear": (lambda g: gear(g, (0, 0, .5), 1.0, "F2A93B"), (240, 240), 1.1, 0, .5, 0), "book": (r_book, (300, 240), 1.6, 34, .22, 18),
-    "ball": (r_ball, (240, 240), 1.12, 12, .5, 0), "kite": (r_kite, (260, 400), 1.25, 0, 1.02, 14),
-    "duck": (lambda g: r_duck(g, 1, 1), (300, 300), 1.6, 10, .62, 66), "duck2": (lambda g: r_duck(g, 1, -1), (300, 300), 1.6, 10, .62, 66),
-    "duckling": (lambda g: r_duck(g, .999, 1), (240, 240), 1.6, 10, .62, 66), "duckling2": (lambda g: r_duck(g, .999, -1), (240, 240), 1.6, 10, .62, 66),
+    "bench": lambda g: bench(g, (0, 0, 0)), "lamp": r_lamp, "flag": r_flag, "mailbox": r_mailbox, "balloons": r_balloons, "fountain": r_fountain,
+    "planter": lambda g: planter(g, (0, 0, 0), 1.5), "tree": lambda g: tree(g, (0, 0, 0), 1.6, "5DBB45", "F04A3C"), "bush": lambda g: bush(g, (0, 0, 0), 1.7, "55B446", "FFFFFF"),
+    "can": r_can, "bloom": r_bloom, "wilt": lambda g: r_bloom(g, False), "gear": lambda g: gear(g, (0, 0, .5), 1.0, "F2A93B"), "book": r_book, "ball": r_ball, "kite": r_kite,
+    "duck": lambda g: r_duck(g, 1, 1), "duck2": lambda g: r_duck(g, 1, -1), "duckling": lambda g: r_duck(g, .999, 1), "duckling2": lambda g: r_duck(g, .999, -1),
 }
 
 
 def do_street_props(only=None):
-    for name, (build, size, width, elevation, z, turn) in PROPS.items():
+    for name, build in PROPS.items():
         if only and name != only:
             continue
-        reset(); ortho(width, elevation, (0, 0, z))
+        v = PROP_SHAPES[name]
+        reset(); ortho(v["view"], ISO, (0, 0, v["lift"]))
         bpy.context.scene.camera.data.sensor_fit = "HORIZONTAL"
-        build(Group((0, 0, 0), turn))
-        save(render(size, True), f"prop_{name}")
+        build(Group((0, 0, 0), v["turn"]))
+        save(render(v["size"], True), f"prop_{name}")
 
 
 TIRES = (("star", "FFC93D"), ("heart", "FF6FA0"), ("circle", "4AA3F0"), ("square", "7CC94A"), ("triangle", "FF8A2E"), ("flower", "A974F5"))
@@ -1344,12 +1385,13 @@ def p_sponge(g):
 
 def p_home(g):
     """시작 의식에서 받는 내 차고"""
-    slab = lambda w, h, y, d, c: g.flat([(-w, 0)] + [(w * math.copysign(abs(math.cos(t)) ** .7, math.cos(t)), h * .5 + h * .5 * math.sin(t) ** .7) for t in [math.pi * (1 - i / 24) for i in range(25)]] + [(w, 0)],
-                                         (0, y, 0), d / 2, c, (90, 0, 0), curved=False, bevel=.05)
-    slab(1.75, 2.35, 0, 1.9, "6EC6FF"); slab(1.95, 2.6, .12, 1.6, "FF7FA6"); slab(1.35, 1.8, -.96, .16, "FFFFFF"); slab(1.15, 1.6, -1.02, .16, "3F5E86")
+    g.box((0, 0, .95), (3.3, 2.0, 1.9), "6EC6FF", r=.08)            # 네모난 몸통과 계단 지붕
+    for i, (w, c) in enumerate(((3.7, "FF7FA6"), (2.9, "FF9DBB"), (2.0, "FF7FA6"))):
+        g.box((0, 0, 2.02 + i * .27), (w, 2.4 - i * .5, .29), c, r=.08)
+    g.box((0, -.98, .86), (2.5, .14, 1.72), "FFFFFF", r=.05); g.box((0, -1.03, .78), (2.2, .12, 1.56), "3F5E86", r=.04)
     for i in range(3):
-        g.box((0, -1.13, 1.5 - i * .13), (1.7 + i * .16, .05, .1), "FFE9A8", r=.03)
-    g.star((0, -1.05, 2.4), .42, "FFD93D")
+        g.box((0, -1.1, 1.48 - i * .13), (2.14, .05, .1), "FFE9A8", r=.03)
+    g.star((0, -1.24, 2.16), .4, "FFD93D")
     for k in (-1, 1):
         g.blob((k * 1.62, -1.05, .22), (.3, .28, .24), "55B446", bump=.5)
         for i in range(3):
@@ -1362,10 +1404,10 @@ MOODS = ("wow", "sleepy")
 def do_moods(name):
     """놀란 얼굴과 졸린 얼굴 두 칸. 등장인물과 상점 자동차 모두"""
     if name in CAST:
-        build, turn = CAST[name]
+        build, turn = CAST[name], -FRONT
         f = []
         for m in MOODS:
-            reset(); ortho(4.2, 14, (0, 0, 1.05))
+            reset(); ortho(4.2, ISO, (0, 0, 1.05))
             build(Group((0, 0, 0), turn), m)
             f.append(render((640, 640), True))
         sheet = Image.new("RGBA", (1280, 640))
@@ -1373,10 +1415,10 @@ def do_moods(name):
             sheet.paste(im, (i * 640, 0))
         save(sheet, f"{name}_mood")
     elif name == "car":
-        atlas([car_frame(640, 14, 38, 3.7, .85, happy=m) for m in MOODS], 2, "car_mood")
+        atlas([car_frame(640, ISO, FRONT, 3.7, .85, happy=m) for m in MOODS], 2, "car_mood")
     else:
         v = SHAPES[name]
-        atlas([car_frame(640, 14, 38, v["view"], v["lift"], SHOP[name], happy=m, spin=0) for m in MOODS], 2, f"{name}_mood")
+        atlas([car_frame(640, ISO, FRONT, v["view"], v["lift"], SHOP[name], happy=m, spin=0) for m in MOODS], 2, f"{name}_mood")
 
 
 def do_props():
@@ -1384,7 +1426,7 @@ def do_props():
         reset(); ortho(2.2, 0)
         p_tire(Group(), shape, color)
         save(render((360, 360), True), f"tire_{shape}")
-    for name, build, size, width, elevation, z, turn in (("pump", p_pump, (480, 720), 2.2, 10, 1.4, 12), ("sponge", p_sponge, (360, 300), 2.3, 25, .5, 12), ("home", p_home, (960, 720), 4.9, 10, 1.45, 0)):
+    for name, build, size, width, elevation, z, turn in (("pump", p_pump, (480, 720), 2.4, ISO, 1.4, FRONT), ("sponge", p_sponge, (360, 300), 2.3, ISO, .5, 12), ("home", p_home, (960, 920), 4.9, ISO, 1.2, FRONT)):
         reset(); ortho(width, elevation, (0, 0, z))
         if size[1] > size[0]:
             bpy.context.scene.camera.data.sensor_fit = "HORIZONTAL"
@@ -1392,40 +1434,46 @@ def do_props():
         save(render(size, True), name)
 
 
-def do_room():
-    """미션 화면 배경: 정비소 안. 바닥 앞쪽에 자동차가 선다"""
+def iso_room(name, wall, trim, floor, furnish):
+    """비스듬히 내려다본 방: 두 벽이 화면 위쪽 가운데에서 만나고, 바닥은 마름모 타일. 1단위가 100px이다.
+    furnish(왼쪽 벽, 오른쪽 벽)이 벽 앞을 꾸민다. 벽을 따라 x가 늘고(왼쪽 벽은 음수, 오른쪽 벽은 양수), 방 안쪽이 -y다"""
     reset()
-    c = bpy.data.cameras.new("c")
-    c.lens = 42
-    o = bpy.data.objects.new("c", c)
-    o.location, o.rotation_euler = (0, -11.5, 1.95), (math.radians(85), 0, 0)
-    bpy.context.collection.objects.link(o)
-    bpy.context.scene.camera = o
-    g = Group()
-    g.box((0, 0, -.3), (60, 14, .6), "E9D3B0", r=0)
-    for i in range(-12, 13):
-        g.box((i * 1.6, -2, .004), (.04, 14, .01), "D5B98E", r=0)
-    g.box((0, 3.2, 4), (60, .4, 9), "FFE7C4", r=0)
-    g.box((0, 2.95, .55), (60, .12, 1.1), "FF9F45", r=.03); g.box((0, 2.9, 1.14), (60, .16, .1), "FFFFFF", r=.03)
-    for x in (-4.9, 4.9):              # 둥근 창문
-        g.cyl((x, 2.95, 3.1), .95, .2, "FFFFFF", rot=(90, 0, 0), r=.06); g.cyl((x, 2.88, 3.1), .78, .2, "9FE0FF", rot=(90, 0, 0), r=.02, glow=.35, bump=0)
-        g.box((x, 2.75, 3.1), (1.6, .06, .09), "FFFFFF", r=.02); g.box((x, 2.75, 3.1), (.09, .06, 1.6), "FFFFFF", r=.02)
-    g.box((0, 2.6, 2.35), (4.6, .7, .12), "B57A45", r=.04)       # 선반
-    for x, c1, w in ((-1.9, "F04A3C", .6), (-1.1, "4AA3F0", .5), (.1, "FFC93D", .7), (1.0, "7CC94A", .5), (1.8, "A974F5", .55)):
-        g.box((x, 2.55, 2.4 + w * .4), (w, .45, w * .75), c1, r=.07); g.box((x, 2.3, 2.42 + w * .45), (w * .4, .04, w * .16), "FFFFFF", r=.02)
-    for i, x in enumerate((-1.5, -.5, .5, 1.5)):
-        t = Group((x, 2.7, 3.55), 0, .75, g)
-        wrench(t, (0, 0, 0), .8, ("8FA3C8", "FF8A7A", "8FA3C8", "FFD36B")[i])
-    for x in (-8.2, 8.2):
-        for i in range(4):
-            g.ring((x, 1.9, .25 + i * .4), .5, .24, "3B3945")
-    for x in (-6.8, 6.8):
-        g.box((x, 2.0, .6), (1.1, .8, 1.2), "E5432F", r=.1)
-        for z in (.35, .7, 1.0):
-            g.box((x, 1.58, z), (.85, .05, .22), "FFB3A8", r=.03)
-    cone(g, (-5.6, 1.4, 0), 1.6); cone(g, (5.6, 1.4, 0), 1.6)
-    g.blob((0, -3.3, .0), (7.5, 1.5, .02), "F6E6CB", e=.6)
-    save(render(CANVAS).convert("RGB"), "room", 88)
+    ortho(CANVAS[0] / 100, ISO)
+    corner = (0, (540 - 330) / 100 / SIN, 0)
+    side = SCENE["tile"][0] / 100 / math.sqrt(2)
+    f = Group(tuple(a + b for a, b in zip(corner, cell(.5, .5, 0, side))))
+    checker(f, [(i, j) for i in range(24) for j in range(24)], side, 0, .3, *floor, r=.015, bump=.05)
+    walls = []
+    for k, turn in ((-1, 45), (1, -45)):
+        w = Group(corner, turn)
+        w.box((k * 13, .15, 8), (26, .3, 17), wall[k > 0], r=0, bump=0, smooth=False, rough=1)
+        w.box((k * 13, -.05, .5), (26, .14, 1.0), trim, r=.03); w.box((k * 13, -.09, 1.04), (26, .2, .1), "FFFFFF", r=.03)
+        walls.append(w)
+    furnish(*walls)
+    save(render(CANVAS).convert("RGB"), name, 88)
+
+
+def window(g, x, z):
+    g.box((x, -.03, z), (1.7, .14, 1.5), "FFFFFF", r=.06); g.box((x, -.08, z), (1.44, .1, 1.24), "9FE0FF", r=.04, glow=.35, bump=0)
+    g.box((x, -.14, z), (1.44, .05, .08), "FFFFFF", r=.02); g.box((x, -.14, z), (.08, .05, 1.24), "FFFFFF", r=.02)
+
+
+def do_room():
+    """미션과 가게의 배경: 정비소 안"""
+    def furnish(l, r):
+        for w, k in ((l, -1), (r, 1)):
+            window(w, k * 6.6, 2.6)
+            w.box((k * 3.1, -.4, 1.95), (3.4, .7, .12), "B57A45", r=.04)       # 선반
+            for x, c, q in ((-1.2, "F04A3C", .55), (-.45, "4AA3F0", .45), (.35, "FFC93D", .6), (1.15, "7CC94A", .5)):
+                w.box((k * 3.1 + x, -.4, 2.01 + q * .38), (q, .45, q * .75), c, r=.06); w.box((k * 3.1 + x, -.64, 2.01 + q * .42), (q * .4, .04, q * .16), "FFFFFF", r=.02)
+            for i in range(3):
+                wrench(w, (k * 3.1 - 1.0 + i, -.1, 3.25), .55, ("8FA3C8", "FF8A7A", "FFD36B")[i])
+        tires(l, (-8.6, -.7, 0), 4); tires(l, (-9.2, -1.2, 0), 2, "E5432F"); tires(r, (8.9, -.7, 0), 4)
+        l.box((-.6, -.6, .55), (1.1, 1.1, 1.1), "E5432F", r=.08)       # 구석의 공구 서랍
+        for z in (.3, .62, .92):
+            l.box((-.6, -1.17, z), (.85, .05, .2), "FFB3A8", r=.03)
+        cone(l, (-5.2, -.9, 0), 1.3); cone(r, (5.4, -.9, 0), 1.3)
+    iso_room("room", ("FFE7C4", "FFDDB0"), "FF9F45", ("F3DEB9", "E9CFA0"), furnish)
 
 
 def do_classroom():
@@ -1484,20 +1532,20 @@ def level(im):
 def do_track():
     """경주 화면: 옆으로 끝없이 이어 붙이는 트랙(track)과 먼 언덕(track_hills). 하늘은 게임이 칠한다.
     화면 760px 높이가 y=0, 1단위가 100px이다"""
-    tilt = math.radians(14)
+    tilt = math.radians(ISO)
     up = (760 - 540) / 100 / math.cos(tilt)          # 카메라 가운데가 화면 540px에 오도록
     row = lambda px: (760 - px) / 100 / math.sin(tilt)   # 화면 높이(px) → 땅의 y
     reset()
-    ortho(PERIOD, 14, (0, 0, up))
+    ortho(PERIOD, ISO, (0, 0, up))
     g = Group()
-    g.box((0, (row(430) + row(1200)) / 2, -.3), (PERIOD * 4, row(430) - row(1200), .6), "86C940", r=0, bump=0, rough=1)
-    g.box((0, (row(655) + row(1035)) / 2, .02), (PERIOD * 4, row(655) - row(1035), .06), "6A6874", r=0, bump=0, rough=1)
+    g.box((0, (row(430) + row(1200)) / 2, -.3), (PERIOD * 4, row(430) - row(1200), .6), "97DA55", r=0, bump=0, rough=1, smooth=False)
+    g.box((0, (row(655) + row(1035)) / 2, .02), (PERIOD * 4, row(655) - row(1035), .06), "6A6874", r=0, bump=0, rough=1, smooth=False)
     for px in (655, 1035):
         for i in range(-24, 24):
-            g.box((i * 1.5 + .75, row(px), .1), (1.46, .8, .24), "FFFFFF" if i % 2 else "F04A3C", r=.06, bump=0)
+            g.box((i * 1.5 + .75, row(px), .1), (1.46, .4, .24), "FFFFFF" if i % 2 else "F04A3C", r=.06, bump=0)
     for px in (782, 908):
         for i in range(-12, 12):
-            g.box((i * 3 + 1.5, row(px), .06), (1.5, .4, .02), "FFFFFF", r=0, bump=0)
+            g.box((i * 3 + 1.5, row(px), .06), (1.5, .2, .02), "FFFFFF", r=0, bump=0)
     for k in (-1, 0, 1):
         rng.seed(11)
         t = Group((k * PERIOD, 0, 0), 0, 1, g)
@@ -1568,7 +1616,7 @@ def trophy(cup, sign):
 
 
 def do_race_props():
-    for name, build, size, width, elevation, z, turn in (("gate", p_gate, (960, 860), 4.8, 14, 2.0, 0), ("signal", p_signal, (360, 720), 2.35, 6, 2.15, 0),
+    for name, build, size, width, elevation, z, turn in (("gate", p_gate, (960, 860), 4.8, ISO, 2.0, 0), ("signal", p_signal, (360, 720), 2.35, 6, 2.15, 0),
                                                          ("trophy_run", trophy("FFC421", "star"), (480, 520), 2.5, 12, 1.15, 0), ("trophy_signal", trophy("5BC8F0", "signal"), (480, 520), 2.5, 12, 1.15, 0)):
         reset(); ortho(width, elevation, (0, 0, z))
         bpy.context.scene.camera.data.sensor_fit = "HORIZONTAL"
@@ -1578,41 +1626,27 @@ def do_race_props():
 
 def do_snackbar():
     """간식 가게 안: 남색 벽, 별 전구, 빨간 커튼"""
-    reset()
-    c = bpy.data.cameras.new("c")
-    c.lens = 42
-    o = bpy.data.objects.new("c", c)
-    o.location, o.rotation_euler = (0, -11.5, 1.95), (math.radians(85), 0, 0)
-    bpy.context.collection.objects.link(o)
-    bpy.context.scene.camera = o
-    g = Group()
-    g.box((0, 0, -.3), (60, 14, .6), "8C7BD0", r=0)
-    for i in range(-14, 15):
-        for j in range(-4, 3):
-            if (i + j) % 2:
-                g.box((i * 1.5, j * 1.5, .003), (1.5, 1.5, .01), "A797E4", r=0, bump=0)
-    g.box((0, 3.2, 4), (60, .4, 9), "35439C", r=0)
-    g.box((0, 2.95, .55), (60, .12, 1.1), "26317F", r=.03); g.box((0, 2.9, 1.14), (60, .16, .1), "FFC93D", r=.03)
-    for i in range(34):
-        g.star((rng.uniform(-8, 8), 2.98, rng.uniform(1.6, 5.6)), rng.uniform(.05, .13), rng.choice(("FFE9A0", "FFFFFF", "8FB4FF")), .01, glow=.6, bump=0)
-    for k in (-1, 1):
-        for i in range(7):
-            g.cyl((k * (5.5 + i * .5), 2.5, 3), .3, 6.4, "D8453C" if i % 2 else "EE5A4E", r=0)
-        g.ring((k * 5.5, 2.5, 1.7), .34, .07, "FFC93D")
-    for a, b in ((-5.3, -1.8), (-1.8, 1.8), (1.8, 5.3)):
-        for i in range(11):
-            t = i / 10
-            g.blob((a + (b - a) * t, 2.7, 4.6 - 1.9 * t * (1 - t)), (.09,) * 3, ("FFE9A0", "FF9EC4", "8FD6FF")[i % 3], glow=1.3, bump=0)
-    save(render(CANVAS).convert("RGB"), "snackbar", 88)
+    def furnish(l, r):
+        for w, k in ((l, -1), (r, 1)):
+            for _ in range(26):
+                w.star((k * rng.uniform(.6, 11), -.03, rng.uniform(1.5, 4.6)), rng.uniform(.05, .13), rng.choice(("FFE9A0", "FFFFFF", "8FB4FF")), .01, glow=.6, bump=0)
+            for i in range(5):
+                w.box((k * (7.4 + i * .5), -.3, 2.6), (.5, .4, 5.2), "D8453C" if i % 2 else "EE5A4E", r=.1)
+            w.box((k * 7.2, -.35, 1.6), (.2, .6, .2), "FFC93D", r=.05)
+            for a, b in ((.3, 3.6), (3.6, 7.0)):
+                for i in range(11):
+                    t = i / 10
+                    w.box((k * (a + (b - a) * t), -.2, 3.7 - 1.9 * t * (1 - t)), (.15, .15, .15), ("FFE9A0", "FF9EC4", "8FD6FF")[i % 3], r=.05, glow=1.3, bump=0)
+    iso_room("snackbar", ("3A48A6", "313E96"), "26317F", ("A797E4", "8C7BD0"), furnish)
 
 
 def do_audience():
     """영상을 보는 자동차들의 뒷모습"""
-    reset(); ortho(12, 14, (0, 0, .85)); night(bpy.context.scene, .4, .7)
+    reset(); ortho(12, ISO, (0, 0, .85)); night(bpy.context.scene, .4, .7)
     g = Group()
     for x, c in ((-4.5, "FF8FC0"), (-1.5, "FFC93D"), (1.5, "7CC94A"), (4.5, "4AA3F0")):
         car(Group((x, 0, 0), 180, 1, g), mat(c, .3, 0, .05))
-    save(render((1920, 400), True), "audience")
+    save(render((1920, 480), True), "audience")
 
 
 # ---------------------------------------------------------------- 간식
@@ -1711,9 +1745,9 @@ def do_car_map():
 
 def do_car_big():
     """마을 화면용(오른쪽 앞 3/4): 달리는 바퀴 4장, 기쁜 얼굴 1장, 앞모습 1장"""
-    f = [car_frame(640, 14, 38, 3.7, .85, spin=math.radians(15 * i)) for i in range(4)]
-    f.append(car_frame(640, 14, 38, 3.7, .85, happy=True))
-    f.append(car_frame(640, 14, 24, 3.7, .85))
+    f = [car_frame(640, ISO, FRONT, 3.7, .85, spin=math.radians(15 * i)) for i in range(4)]
+    f.append(car_frame(640, ISO, FRONT, 3.7, .85, happy=True))
+    f.append(car_frame(640, ISO, 22, 3.7, .85))
     body, mask = f[-1]               # 앱 아이콘: 노란 자동차
     tint = Image.composite(ImageChops.multiply(body, Image.new("RGBA", body.size, (255, 217, 61, 255))), body, mask.convert("L"))
     icon = Image.new("RGBA", body.size, (111, 211, 234, 255))
@@ -1722,33 +1756,69 @@ def do_car_big():
     atlas(f, 3, "car_big")
 
 
+DIRS = (0, 90, 135, 180)       # 앞, 오른쪽, 오른쪽 뒤, 뒤. 왼쪽은 게임이 뒤집어 쓰고, 오른쪽 앞(45)은 _big에 있다
+
+
+def do_car_dir(name):
+    """달리는 방향마다 두 장씩(바퀴가 구른다). 얼굴이 있는 오른쪽 앞 그림(_big)과 합쳐 여덟 방향이 된다"""
+    v, b = SHAPES["basic" if name == "car" else name], SHOP.get(name)
+    atlas([car_frame(480, ISO, t, v["view"], v["lift"], b, happy=False, spin=math.radians(30 * k)) for k in (0, 1) for t in DIRS], 4, f"{name}_dir")
+
+
+def do_cast_dir(name):
+    """등장인물의 방향 그림. 보통 그림이 왼쪽 앞이라 왼쪽으로 돈 모습을 만든다"""
+    global ROLL
+    sheet = Image.new("RGBA", (1920, 960))
+    for k in (0, 1):
+        for i, t in enumerate(DIRS):
+            reset()
+            bpy.context.scene.cycles.samples = 8 if PREVIEW else 32
+            ortho(4.2, ISO, (0, 0, 1.05))
+            ROLL = math.radians(30 * k)
+            CAST[name](Group((0, 0, 0), -t), False)
+            f = render((480, 480), True)
+            sheet.paste(f, (i * f.width, k * f.height))
+    ROLL = 0.0
+    save(sheet, f"{name}_dir", 90)
+
+
 def do_shop_car(name):
     """상점 자동차 한 종류: 마을용(달리는 바퀴 4장, 기쁜 얼굴)과 월드맵용 16방향"""
     b, v = SHOP[name], SHAPES[name]
-    f = [car_frame(640, 14, 38, v["view"], v["lift"], b, happy=False, spin=math.radians(15 * i)) for i in range(4)]
-    f.append(car_frame(640, 14, 38, v["view"], v["lift"], b, happy=True, spin=0))
+    f = [car_frame(640, ISO, FRONT, v["view"], v["lift"], b, happy=False, spin=math.radians(15 * i)) for i in range(4)]
+    f.append(car_frame(640, ISO, FRONT, v["view"], v["lift"], b, happy=True, spin=0))
     atlas(f, 3, f"{name}_big")
     atlas([car_frame(256, LAYOUT["elevation"], i * 22.5, v["map_view"], v["map_lift"], b, happy=False, spin=i) for i in range(16)], 4, f"{name}_map")
 
 
 if __name__ == "__main__":
-    for target in [a for a in sys.argv[1:] if a in ("map", "villages", "car_map", "car_big", "car_side", "cast", "props", "room", "classroom", "track", "race_props", "snackbar", "audience", "snacks", "sky", "street_props", "all") or a.startswith(("street:", "lane:", "prop:", "cast:", "cast_run:", "shop_car:", "moods:"))]:
+    for target in [a for a in sys.argv[1:] if a in ("map", "villages", "car_map", "car_big", "car_side", "cast", "props", "room", "classroom", "track", "race_props", "snackbar", "audience", "snacks", "sky", "street_props", "all") or a.startswith(("street:", "lane:", "houses:", "car_dir:", "cast_dir:", "prop:", "cast:", "cast_run:", "shop_car:", "moods:"))]:
         if target == "all":
             do_map(); do_villages(); do_car_map(); do_car_big(); do_car_side(); do_cast(); do_props(); do_room(); do_classroom(); do_track(); do_race_props(); do_snackbar(); do_audience(); do_snacks(); do_sky(); do_street_props()
             for name in CAST:
                 do_cast_run(name)
+                do_cast_dir(name)
             for v in (*IDS, "plain", "night"):
                 do_street(v)
             for v in IDS:
                 do_street(v, True)
+                do_houses(v)
             for name in SHOP:
                 do_shop_car(name)
+            for name in ("car", *SHOP):
+                do_car_dir(name)
             for name in ("car", *SHOP, *CAST):
                 do_moods(name)
         elif target.startswith("street:"):
             do_street(target[7:])
         elif target.startswith("lane:"):
             do_street(target[5:], True)
+        elif target.startswith("houses:"):
+            do_houses(target[7:])
+        elif target.startswith("car_dir:"):
+            do_car_dir(target[8:])
+        elif target.startswith("cast_dir:"):
+            do_cast_dir(target[9:])
         elif target.startswith("prop:"):
             do_street_props(target[5:])
         elif target.startswith("cast:"):

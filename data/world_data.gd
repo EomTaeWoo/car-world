@@ -52,20 +52,15 @@ static func stop(id: String) -> Vector2:
 	return _point(LAYOUT.data.nodes[id])
 
 
-## from 마을에서 to 마을까지 길을 따라가는 선. 갈림길에서는 둥글게 돈다.
+## from 마을에서 to 마을까지 길을 따라가는 선. 길은 타일 줄을 따라 곧고, 갈림길에서는 둥글게 돈다.
 static func route(from: String, to: String) -> Curve2D:
 	var points := PackedVector2Array()
 	for leg: Dictionary in _legs(from, to, ""):
-		var curve := Curve2D.new()
-		var bend: Array = leg.road.bend
-		var a := _point(LAYOUT.data.nodes[leg.road.from])
-		var b := _point(LAYOUT.data.nodes[leg.road.to])
-		curve.add_point(a, Vector2.ZERO, _point(bend[0]) - a)
-		curve.add_point(b, _point(bend[1]) - b, Vector2.ZERO)
-		var length := curve.get_baked_length()
-		var count := ceili(length / ROUTE_STEP)
+		var a := _point(LAYOUT.data.nodes[leg.road.from if leg.forward else leg.road.to])
+		var b := _point(LAYOUT.data.nodes[leg.road.to if leg.forward else leg.road.from])
+		var count := ceili(a.distance_to(b) / ROUTE_STEP)
 		for i in count + 1:
-			points.append(curve.sample_baked(length * (float(i) / count if leg.forward else 1.0 - float(i) / count)))
+			points.append(a.lerp(b, float(i) / count))
 	var smooth := Curve2D.new()
 	for i in points.size():
 		var reach := mini(ROUTE_SMOOTH, mini(i, points.size() - 1 - i))     # 양 끝은 그대로
