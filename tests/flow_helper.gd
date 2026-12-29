@@ -1,0 +1,103 @@
+extends Node
+## 단계별 확인 스크립트가 함께 쓰는 도우미: 실제 터치·키 입력, 기다리기, 판정, 화면 저장.
+## OUT_DIR을 주면 화면마다 <prefix>_*.png를 남긴다(화면이 있을 때만).
+
+const SaveStore := preload("res://scripts/save_store.gd")
+const World := preload("res://data/world_data.gd")
+const Data := preload("res://data/mission_data.gd")
+const MAIN := preload("res://scenes/main.tscn")
+
+var main: Node
+var failed := 0
+var prefix := "st"
+
+
+func start() -> void:
+	if main:
+		main.queue_free()
+		await wait(0.1)
+	main = MAIN.instantiate()
+	add_child(main)
+	await wait(0.2)
+
+
+func enter(id: String) -> void:
+	tap(center(main.screen.cards[id]))
+	await until(func() -> bool: return main.place == "mission" and not main.switching, 3.0)
+
+
+func check(ok: bool, what: String) -> void:
+	print("%s %s" % ["PASS" if ok else "FAIL", what])
+	failed += 0 if ok else 1
+
+
+func wait(seconds: float) -> void:
+	await get_tree().create_timer(seconds).timeout
+
+
+func until(done: Callable, limit: float) -> void:
+	var left := limit
+	while not done.call():
+		left -= get_process_delta_time()
+		if left < 0.0:
+			check(false, "시간 안에 되지 않았다 (%s줄)" % get_stack()[1].line if get_stack().size() > 1 else "시간 안에 되지 않았다")
+			return
+		await get_tree().process_frame
+
+
+func center(c: Control) -> Vector2:
+	return c.get_global_transform_with_canvas() * (c.size / 2.0)
+
+
+func touch(at: Vector2, down: bool) -> void:
+	var e := InputEventScreenTouch.new()
+	e.position = get_viewport().get_final_transform() * at
+	e.pressed = down
+	Input.parse_input_event(e)
+	Input.flush_buffered_events()
+
+
+func tap(at: Vector2) -> void:
+	touch(at, true)
+	touch(at, false)
+
+
+func key(code: Key, down: bool) -> void:
+	var e := InputEventKey.new()
+	e.keycode = code
+	e.physical_keycode = code
+	e.pressed = down
+	Input.parse_input_event(e)
+	Input.flush_buffered_events()
+
+
+func drag(at: Vector2) -> void:
+	var e := InputEventScreenDrag.new()
+	e.position = get_viewport().get_final_transform() * at
+	Input.parse_input_event(e)
+	Input.flush_buffered_events()
+
+
+func shot(title: String) -> void:
+	if not OS.has_environment("OUT_DIR") or DisplayServer.get_name() == "headless":
+		return
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("%s/%s_%s.png" % [OS.get_environment("OUT_DIR"), prefix, title])
+
+
+func press(code: Key) -> void:
+	key(code, true)
+	key(code, false)
+
+
+## 월드맵에서 마을을 눌러 들어간다
+func visit(id: String) -> void:
+	tap(main.screen.get_global_transform_with_canvas() * World.plot(id))
+	await until(func() -> bool: return main.in_village() and not main.switching, 8.0)
+	await wait(1.6)
+
+
+func finish_test() -> void:
+	SaveStore.write("")
+	print("결과: %s" % ("PASS" if failed == 0 else "FAIL %d" % failed))
+	get_tree().quit(1 if failed else 0)

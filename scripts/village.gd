@@ -10,6 +10,7 @@ const Car := preload("res://scripts/car.gd")
 const NpcCar := preload("res://scripts/npc_car.gd")
 const PictureBubble := preload("res://scripts/picture_bubble.gd")
 const PictureButton := preload("res://scripts/picture_button.gd")
+const TrophyShelf := preload("res://scripts/trophy_shelf.gd")
 const STAR := preload("res://assets/sprites/star.svg")
 const GROUND := 965.0                     # 자동차 바퀴가 닿는 길의 높이
 const CARD := Vector2(300, 350)
@@ -20,6 +21,8 @@ var village: Dictionary = World.VILLAGES[0]
 var car := Car.new(true)
 var guide := NpcCar.new("guide", Vector2(1670, GROUND), 0.95)
 var bubble := PictureBubble.new()
+var shelf_button: PictureButton           # 트로피를 주는 마을에만 있다
+var shelf: TrophyShelf
 var cards := {}                          # 미션 id → PictureButton
 
 
@@ -48,10 +51,21 @@ func _ready() -> void:
 	if not missions.is_empty():
 		cards[next.id if not next.is_empty() else missions[0].id].grab_focus()
 	add_child(bubble)
+	if missions.any(func(m: Dictionary) -> bool: return m.has("trophy")):
+		shelf_button = PictureButton.new(preload("res://assets/sprites/trophy_run.webp"), Vector2(1700, 180), Vector2(170, 170))
+		shelf_button.margin = 18.0
+		shelf_button.pressed.connect(_open_shelf)
+		add_child(shelf_button)
 	var arrive := car.drive_to(255.0 if not missions.is_empty() else 700.0, 1.2)
 	arrive.tween_callback(func() -> void:
 		Sound.play("arrive")
 		_guide(next))
+
+
+func _open_shelf() -> void:
+	if not is_instance_valid(shelf):
+		shelf = TrophyShelf.new()
+		add_child(shelf)
 
 
 ## 안내자가 다음에 할 일 하나를 그림으로 알려 준다
