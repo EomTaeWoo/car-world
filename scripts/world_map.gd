@@ -5,12 +5,14 @@ signal arrived(id: String)
 
 const World := preload("res://data/world_data.gd")
 const VillageIcon := preload("res://scripts/village_icon.gd")
-const HintBubble := preload("res://scripts/hint_bubble.gd")
+const PictureBubble := preload("res://scripts/picture_bubble.gd")
+const Burst := preload("res://scripts/burst.gd")
+const LOCK := preload("res://assets/sprites/lock.svg")
 const Car := preload("res://scripts/car.gd")
 
 var travelling := false
 var car := Car.new()
-var bubble := HintBubble.new()
+var bubble := PictureBubble.new()
 var icons := {}                          # 마을 id → VillageIcon
 
 var _route: Curve2D
@@ -40,6 +42,10 @@ func _ready() -> void:
 	add_child(car)
 	add_child(bubble)
 	icons[GameState.current_village].grab_focus()
+	if GameState.to_celebrate != "":
+		_celebrate(GameState.to_celebrate)
+	elif GameState.cleared.is_empty():
+		_invite(World.FIRST_VILLAGE)
 
 
 func _input(event: InputEvent) -> void:
@@ -54,9 +60,9 @@ func choose(id: String) -> void:
 	if not GameState.is_unlocked(id):
 		Sound.play("locked")
 		icons[id].shake()
-		# 윗줄 마을은 말풍선이 화면 위로 나가지 않게 조금 내린다
-		var plot := World.plot(id)
-		bubble.popup(Vector2(plot.x, maxf(plot.y - 90.0, 240.0)), World.village(GameState.last_unlocked()))
+		var first := GameState.last_unlocked()
+		bubble.accent = World.village(first).color
+		bubble.popup(_above(id), [LOCK, _picture(first)], "%s 먼저 가요!" % World.village(first).name, 2.8, _aside(id))
 		return
 	bubble.dismiss()
 	Sound.play("tap")
@@ -75,6 +81,40 @@ func choose(id: String) -> void:
 	car.cheer()
 	await get_tree().create_timer(0.6).timeout
 	arrived.emit(id)
+
+
+## 처음 온 아이에게 갈 곳을 알려 준다
+func _invite(id: String) -> void:
+	await get_tree().create_timer(0.8).timeout
+	if not travelling and not bubble.visible:
+		bubble.popup(_above(id), [_picture(id)], "%s로 가요!" % World.village(id).name, 6.0, _aside(id))
+
+
+## 새 마을이 열렸다: 자물쇠가 풀리고 폭죽이 터진다. 그동안에도 다른 마을은 누를 수 있다.
+func _celebrate(id: String) -> void:
+	GameState.celebrated()
+	await icons[id].play_opening()
+	Sound.play("success")
+	Burst.fire(self, World.plot(id), 48)
+	if not travelling:
+		car.cheer()
+		bubble.popup(_above(id), [_picture(id)], "%s이 열렸어요!" % World.village(id).name, 5.0, _aside(id))
+
+
+## 말풍선 꼬리 자리. 윗줄 마을은 화면 위로 나가지 않게 조금 내린다.
+func _above(id: String) -> Vector2:
+	var plot := World.plot(id)
+	return Vector2(plot.x + (90.0 if _aside(id) > 0.0 else 0.0), maxf(plot.y - 90.0, 385.0 if _aside(id) > 0.0 else 250.0))
+
+
+## 왼쪽 위 마을은 말풍선이 코인 표시에 가리지 않게 오른쪽으로 민다
+static func _aside(id: String) -> float:
+	var plot := World.plot(id)
+	return 260.0 if plot.x < 600.0 and plot.y < 500.0 else 0.0
+
+
+static func _picture(id: String) -> Texture2D:
+	return load("res://assets/sprites/village_%s.webp" % id)
 
 
 func _place(offset: float) -> void:

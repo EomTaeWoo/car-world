@@ -1,0 +1,76 @@
+extends Button
+## 그림이 든 하얀 둥근 카드 버튼(미션 카드, 타이어 보기, 색 고르기). 누르면 눌리고, 틀리면 부드럽게 흔들린다.
+
+static var keys := false                 # 마지막 입력이 키보드인지. 그때만 고른 곳에 테두리를 보인다
+
+var picture: Texture2D
+var fill := Color.WHITE
+var margin := 22.0
+var caption := ""
+var badge: Texture2D                     # 오른쪽 위에 붙는 작은 그림(깬 미션의 별)
+var pulse := false                       # "이걸 눌러요" 하고 커졌다 작아진다
+var silent := false
+
+var _time := 0.0
+var _press := 1.0
+var _shake: Tween
+
+
+func _init(with: Texture2D = null, at := Vector2.ZERO, how_big := Vector2(200, 200)) -> void:
+	picture = with
+	size = how_big
+	position = at
+	pivot_offset = how_big / 2.0
+	flat = true
+	for state in ["normal", "hover", "pressed", "focus", "disabled", "hover_pressed"]:
+		add_theme_stylebox_override(state, StyleBoxEmpty.new())
+
+
+func _ready() -> void:
+	button_down.connect(func() -> void: _press = 0.9)
+	button_up.connect(func() -> void: _press = 1.0)
+	pressed.connect(func() -> void:
+		if not silent:
+			Sound.play("tap"))
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey or event is InputEventMouseButton:
+		keys = event is InputEventKey
+
+
+func _process(delta: float) -> void:
+	_time += delta
+	var goal := _press * (1.0 + (sin(_time * 5.0) * 0.045 if pulse else 0.0))
+	scale = scale.lerp(Vector2(goal, goal), minf(1.0, delta * 18.0))
+	queue_redraw()
+
+
+func shake() -> void:
+	if _shake:
+		_shake.kill()
+	_shake = create_tween()
+	for angle: float in [0.09, -0.09, 0.05, 0.0]:
+		_shake.tween_property(self, "rotation", angle, 0.09).set_trans(Tween.TRANS_SINE)
+
+
+func _draw() -> void:
+	var box := StyleBoxFlat.new()
+	box.bg_color = fill
+	box.set_corner_radius_all(int(minf(size.x, size.y) * 0.24))
+	box.corner_detail = 14
+	box.border_color = Color("ffd93d") if keys and has_focus() else Color.WHITE
+	box.set_border_width_all(10)
+	box.shadow_color = Color(0.25, 0.2, 0.15, 0.25)
+	box.shadow_size = 8
+	box.shadow_offset = Vector2(0, 5)
+	draw_style_box(box, Rect2(Vector2.ZERO, size))
+	var room := size - Vector2(margin, margin) * 2.0 - Vector2(0, 52 if caption != "" else 0)
+	if picture:
+		var fit := minf(room.x / picture.get_width(), room.y / picture.get_height())
+		var shown := picture.get_size() * fit
+		draw_texture_rect(picture, Rect2(Vector2(margin, margin) + (room - shown) / 2.0, shown), false)
+	if caption != "":
+		draw_string(get_theme_font("font"), Vector2(0, size.y - 32), caption, HORIZONTAL_ALIGNMENT_CENTER, size.x, 40, Color("4a4458"))
+	if badge:
+		draw_texture_rect(badge, Rect2(size.x - 74, -30, 104, 104), false)

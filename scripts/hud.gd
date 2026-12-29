@@ -13,6 +13,10 @@ const SOUND_OFF := preload("res://assets/sprites/icon_sound_off.svg")
 @onready var sticker_label: Label = $Stickers/Label
 
 
+var _coins_flying := 0                   # HUD로 날아오는 중이라 아직 숫자에 넣지 않은 것
+var _stickers_flying := 0
+
+
 func _ready() -> void:
 	back.pressed.connect(func() -> void: back_pressed.emit())
 	sound.pressed.connect(Sound.toggle_mute)
@@ -34,7 +38,27 @@ func coin_target() -> Vector2:
 	return $Coins/Icon.get_global_rect().get_center()
 
 
+func sticker_target() -> Vector2:
+	return $Stickers/Icon.get_global_rect().get_center()
+
+
+## 보상을 날려 보내기 전에 부른다. 하나 닿을 때마다 landed()로 숫자가 오른다.
+func expect(coins: int, stickers: int) -> void:
+	_coins_flying += coins
+	_stickers_flying += stickers
+	_refresh()
+
+
+func landed(sticker: bool) -> void:
+	if sticker:
+		_stickers_flying -= 1
+	else:
+		_coins_flying -= 1
+	Sound.play("coin")
+	_refresh()
+
+
 func _refresh() -> void:
-	coin_label.text = str(GameState.coins)
-	sticker_label.text = str(GameState.stickers)
+	coin_label.text = str(GameState.coins - _coins_flying)
+	sticker_label.text = str(GameState.stickers - _stickers_flying)
 	sound.picture = SOUND_OFF if Sound.muted else SOUND_ON
