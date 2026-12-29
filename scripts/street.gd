@@ -44,6 +44,7 @@ var done := {}                           # 작은 일 번호 → 한 개수
 var story: Story
 
 var _drive: Tween
+var _touched := Vector2.ZERO
 var _list := Node2D.new()
 var _met := {}                           # 이번에 인사한 친구
 var _shown := {}                         # 그리는 동안 그림이 해제되지 않게 들고 있는다
@@ -113,6 +114,10 @@ func _lay_paths() -> void:
 			var at := Vector2i(i, j)
 			paths.set_point_solid(at, not GROUNDS.has_point(Iso.to_screen(at)))
 			paths.set_point_weight_scale(at, 1.0 if mini(absi(i), absi(j)) <= 1 else 1.8)
+			for house: Vector2 in Data.HOUSES:   # 집 바로 뒤에 서면 자동차가 안 보인다
+				var off := Vector2(at) - house
+				if absf(off.x - off.y) <= 2.0 and off.x + off.y < 0.0 and off.x + off.y >= -5.0:
+					paths.set_point_solid(at)
 	for spot: Array in Iso.LAYOUT.data.scene.lane.solid:
 		block(Vector2(spot[0], spot[1]))
 	for p: Array in Data.TREES.lane + Data.PROPS.lane[village]:
@@ -126,18 +131,24 @@ func block(spot: Vector2, solid := true) -> void:
 		paths.set_point_solid(at, solid)
 
 
+## 누른 자리를 이벤트에서 바로 읽어 둔다(마우스 화살표 자리는 터치와 다를 수 있다)
+func _input(event: InputEvent) -> void:
+	if (event is InputEventScreenTouch or event is InputEventMouseButton) and event.is_pressed():
+		_touched = make_input_local(event).position
+
+
 func _go_to_touch() -> void:
-	drive(get_local_mouse_position())
+	drive(_touched)
 
 
-## 갈 수 있는 가장 가까운 타일
+## 갈 수 있는 가장 가까운 타일. 막힌 곳을 눌렀으면 뒤에 숨지 않게 앞쪽이나 옆에서 고른다
 func free_tile(at: Vector2) -> Vector2i:
 	var want := Iso.to_tile(at)
 	var best := Vector2i.ZERO
 	var near := INF
 	for i in range(-REACH, REACH + 1):
 		for j in range(-REACH, REACH + 1):
-			var far := want.distance_squared_to(Vector2(i, j))
+			var far := want.distance_squared_to(Vector2(i, j)) + (100.0 if i + j < want.x + want.y - 0.8 else 0.0)
 			if far < near and not paths.is_point_solid(Vector2i(i, j)):
 				near = far
 				best = Vector2i(i, j)

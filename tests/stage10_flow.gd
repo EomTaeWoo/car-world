@@ -176,4 +176,12 @@ func walk() -> void:
 	s.drive(Iso.to_screen(Streets.HOUSES[0]))
 	await wait(2.2)
 	check(not s.paths.is_point_solid(Iso.tile_at(s.car.position)) and Iso.to_tile(s.car.position).distance_to(Streets.HOUSES[0]) < 4.0, "집을 누르면 가장 가까운 빈 타일에 선다")
+	var hidden: Array[String] = []
+	for house: Vector2 in Streets.HOUSES:
+		s.drive(Iso.to_screen(house) - Vector2(0, 160))      # 지붕을 눌러도
+		await wait(2.4)
+		var off := Iso.to_tile(s.car.position) - house
+		if absf(off.x - off.y) <= 2.0 and off.x + off.y < 0.0:
+			hidden.append(str(house))
+	check(hidden.is_empty(), "지붕을 눌러도 자동차가 집 뒤로 숨지 않는다 %s" % str(hidden))
 	await shot("street")

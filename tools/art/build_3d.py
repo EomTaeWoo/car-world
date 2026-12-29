@@ -1121,6 +1121,15 @@ def do_street(vid, walk=False):
     save(render(CANVAS, True), f"{'lane' if walk else 'street'}_{vid}", 88)
 
 
+def soften(im, edge=42):
+    """그림 칸을 벗어나는 그림자가 네모나게 잘려 보이지 않게, 가장자리로 갈수록 옅게 한다"""
+    a = np.array(im)
+    h, w = a.shape[:2]
+    far = np.minimum.outer(np.minimum(np.arange(h), np.arange(h)[::-1]), np.minimum(np.arange(w), np.arange(w)[::-1]))
+    a[..., 3] = (a[..., 3] * np.clip(far / (edge * w / 520), 0, 1)).astype(a.dtype)
+    return Image.fromarray(a)
+
+
 def do_houses(vid):
     """산책길의 집 세 채. 왼쪽 두 채는 오른쪽 아래를, 마지막 한 채는 왼쪽 아래를 본다"""
     sheet = Image.new("RGBA", (1560, 520))
@@ -1133,7 +1142,7 @@ def do_houses(vid):
         house(Group((0, 0, 0), -FRONT if i == 2 else FRONT, 1.18), (0, 0, 0), spec, vid in NIGHT)
         if vid in NIGHT:
             night(bpy.context.scene, .5, .72)
-        f = render((520, 520), True)
+        f = soften(render((520, 520), True))
         sheet.paste(f, (i * f.width, 0))
     save(sheet, f"houses_{vid}")
 

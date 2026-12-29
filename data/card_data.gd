@@ -26,8 +26,8 @@ static func find(id: String) -> Dictionary:
 
 ## 둘레가 비어 있는 그림에서 보일 부분. 등장인물은 두 칸 그림의 오른쪽(웃는 얼굴)
 const CUTS := {
-	"friend_bus": Rect2(735, 115, 480, 412), "friend_fire": Rect2(738, 150, 478, 375), "friend_police": Rect2(740, 155, 442, 370),
-	"friend_baby": Rect2(808, 226, 306, 284),
+	"friend_bus": Rect2(735, 85, 482, 471), "friend_fire": Rect2(740, 123, 484, 430), "friend_police": Rect2(741, 165, 441, 388),
+	"friend_baby": Rect2(813, 237, 294, 284),
 }
 
 

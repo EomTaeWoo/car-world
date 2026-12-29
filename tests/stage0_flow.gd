@@ -11,6 +11,7 @@ var failed := 0
 
 func _ready() -> void:
 	SaveStore.key = "test-stage0"
+	Sound.muted = false                      # 소리 설정은 모든 테스트가 같은 파일을 쓴다
 	SaveStore.write("")
 	GameState.load_game()
 	GameState.finish_intro()             # 시작 의식은 stage1_flow가 확인한다
@@ -81,6 +82,8 @@ func _ready() -> void:
 	key(KEY_LEFT)
 	key(KEY_ENTER)
 	await wait(3.2)
+	while main.switching:                    # 화면이 다 바뀌어야 버튼이 눌린다
+		await get_tree().process_frame
 	check(main.in_village() and main.screen.village.id == "racing", "화살표와 Enter로 레이싱마을에 간다")
 
 	tap(center(main.hud.sound))
