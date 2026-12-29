@@ -1,4 +1,4 @@
-extends "res://scripts/tuning_room.gd"
+extends "res://scripts/shop_room.gd"
 ## 자동차 상점: 카드를 누르면 자동차가 나와 보여 주고, 값을 누르면 산다. 산 자동차는 차고에 들어오고 바로 탄다.
 
 const HOME := preload("res://assets/sprites/home.webp")

@@ -20,7 +20,7 @@ const MISSIONS := {
 
 const FIRST_COINS := 5              # 처음 깼을 때
 const FIRST_STICKERS := 1           # 별 스티커는 업적이라 미션마다 한 번만
-const AGAIN_COINS := 2              # 다시 했을 때
+const AGAIN_COINS := 3              # 다시 했을 때
 const PARTY_TIME := 3.0             # 축하 연출을 보여 주는 시간(초)
 
 ## 타이어: 차례마다 보기 개수

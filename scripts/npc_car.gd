@@ -40,6 +40,11 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
+## 잠깐 기쁜 얼굴
+func smile(seconds: float) -> void:
+	_happy = maxf(_happy, seconds)
+
+
 func cheer() -> void:
 	_happy = 1.1
 	Sound.play("horn")

@@ -1,4 +1,4 @@
-extends "res://scripts/tuning_room.gd"
+extends "res://scripts/shop_room.gd"
 ## 내 차고: 가진 자동차를 누르면 바로 탄다. 아직 없는 자동차는 그림자로 보이고, 누르면 상점을 알려 준다.
 
 const HOME := preload("res://assets/sprites/home.webp")

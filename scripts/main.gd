@@ -5,6 +5,7 @@ extends Node
 const World := preload("res://data/world_data.gd")
 const Missions := preload("res://data/mission_data.gd")
 const Cars := preload("res://data/car_data.gd")
+const Snacks := preload("res://data/snack_data.gd")
 const Burst := preload("res://scripts/burst.gd")
 const Intro := preload("res://scripts/intro.gd")
 const MAP := preload("res://scenes/world_map.tscn")
@@ -13,7 +14,7 @@ const COIN := preload("res://assets/sprites/coin.svg")
 const STAR := preload("res://assets/sprites/star.svg")
 const FADE := 0.25
 
-var place := ""                          # intro / map / village / mission(미션과 튜닝마을 가게)
+var place := ""                          # intro / map / village / mission(미션과 튜닝마을·자동차극장의 놀 곳)
 var screen: Node2D                       # 지금 화면
 var village_id := ""                     # 지금 있는 마을
 var switching := false
@@ -87,15 +88,19 @@ func _make_village(id: String) -> Node2D:
 
 
 func _make_mission(id: String) -> Node2D:
-	if not Cars.place(id).is_empty():
-		return _make_shop(id)
+	for spot: Dictionary in [Cars.place(id), Snacks.place(id)]:
+		if not spot.is_empty():
+			return _make_place(spot)
 	var mission: Node2D = load(Missions.find(village_id, id).script).new()
 	mission.completed.connect(_reward.bind(mission, id))
 	return mission
 
 
-func _make_shop(id: String) -> Node2D:
-	var shop: Node2D = load(Cars.place(id).script).new()
+func _make_place(spot: Dictionary) -> Node2D:
+	var shop: Node2D = load(spot.script).new()
+	if not shop.has_signal("paid"):      # 영상: 끝나면 마을로 돌아간다
+		shop.completed.connect(func() -> void: go_village(village_id))
+		return shop
 	shop.paid.connect(_pay)
 	shop.village_opened.connect(go_map)
 	shop.earn_chosen.connect(func(village: String) -> void:

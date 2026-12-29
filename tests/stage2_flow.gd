@@ -132,7 +132,7 @@ func opened() -> void:
 	await wait(0.9)
 
 
-## 다시 하기: 코인만 2개. 키보드로 끝까지 한다.
+## 다시 하기: 코인만 받는다. 키보드로 끝까지 한다.
 func again() -> void:
 	await visit("racing")
 	await shelf(2)
@@ -148,19 +148,19 @@ func again() -> void:
 		await wait(0.15)
 	check(m.finished, "키보드: Space로 끝까지 달린다")
 	await home()
-	check(rewards(27, 5) and GameState.trophies.size() == 2, "다시 하면 코인 2개, 별과 트로피는 그대로")
+	check(rewards(25 + Data.AGAIN_COINS, 5) and GameState.trophies.size() == 2, "다시 하면 반복 보상만 받고, 별과 트로피는 그대로")
 	await enter("signal")
 	await wait(0.5)
 	press(KEY_ESCAPE)
 	await wait(0.9)
-	check(main.in_village() and GameState.coins == 27, "하다가 나가도 잃는 것이 없다")
+	check(main.in_village() and GameState.coins == 25 + Data.AGAIN_COINS, "하다가 나가도 잃는 것이 없다")
 
 
 func saves() -> void:
 	GameState.trophies = []
 	GameState.unlocked = []
 	GameState.load_game()
-	check(GameState.trophies == ["trophy_run", "trophy_signal"] and GameState.is_unlocked("tuning") and GameState.coins == 27, "다시 켜도 트로피·해금·코인이 남아 있다")
+	check(GameState.trophies == ["trophy_run", "trophy_signal"] and GameState.is_unlocked("tuning") and GameState.coins == 25 + Data.AGAIN_COINS, "다시 켜도 트로피·해금·코인이 남아 있다")
 	SaveStore.write('{"trophies":["trophy_run","없는것",3],"coins":2}')
 	GameState.load_game()
 	check(GameState.trophies == ["trophy_run"] and GameState.coins == 2, "모르는 트로피는 무시한다")
