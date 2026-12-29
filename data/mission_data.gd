@@ -1,0 +1,45 @@
+extends RefCounted
+## 마을별 미션과 보상, 미션마다의 수치. 마을의 미션을 모두 깨면 다음 마을이 열린다.
+
+const MISSIONS := {
+	"garage": [
+		{"id": "tire", "name": "타이어 끼우기", "guide": "타이어를 끼워 줘요!", "picture": "tire_star",
+			"script": "res://scripts/mission_tire.gd"},
+		{"id": "fuel", "name": "기름 넣기", "guide": "기름을 넣어 줘요!", "picture": "pump",
+			"script": "res://scripts/mission_fuel.gd"},
+		{"id": "wash", "name": "세차하기", "guide": "깨끗이 씻겨 줘요!", "picture": "sponge",
+			"script": "res://scripts/mission_wash.gd"},
+	],
+}
+
+const FIRST_COINS := 5              # 처음 깼을 때
+const FIRST_STICKERS := 1           # 별 스티커는 업적이라 미션마다 한 번만
+const AGAIN_COINS := 2              # 다시 했을 때
+const PARTY_TIME := 3.0             # 축하 연출을 보여 주는 시간(초)
+
+## 타이어: 차례마다 보기 개수
+const TIRE_CHOICES: Array[int] = [2, 3, 4]
+const TIRES: Array[String] = ["star", "heart", "circle", "square", "triangle", "flower"]
+
+## 기름: 가득(1.0)까지 누르고 있는 시간, 한 번 톡 눌렀을 때 최소로 차는 양, 다 찬 것으로 치는 초록 칸의 시작
+const FUEL_TIME := 3.0
+const FUEL_TAP := 0.1
+const FUEL_GREEN := 0.75
+const FUEL_CARS := 2
+
+## 세차: 때 하나를 지우는 데 문지를 거리(px), 스펀지가 닿는 거리(px), 톡 눌렀을 때 지워지는 양
+const WASH_RUB := 260.0
+const WASH_REACH := 105.0
+const WASH_TAP := 0.35
+const WASH_RINSE := 1.6             # 물로 헹구는 시간(초)
+
+
+static func of(village: String) -> Array:
+	return MISSIONS.get(village, [])
+
+
+static func find(village: String, id: String) -> Dictionary:
+	for m: Dictionary in of(village):
+		if m.id == id:
+			return m
+	return {}

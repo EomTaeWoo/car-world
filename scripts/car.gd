@@ -13,6 +13,7 @@ const WHEEL_ADVANCE := 0.26              # 그림 한 장마다 도는 각도(�
 var big := false
 var speed := 0.0                         # 지금 달리는 속도(화면 px/초). 0이면 서 있다
 var heading := Vector2.DOWN              # 화면에서 바라보는 방향(월드맵만)
+var tint := Color.TRANSPARENT            # 손님 자동차의 색. 투명이면 내 자동차 색
 var frames_seen := {}                    # 보여 준 그림 번호(테스트가 본다)
 
 var _sprite := Sprite2D.new()
@@ -82,6 +83,15 @@ static func direction_frame(direction: Vector2) -> int:
 	return posmod(roundi(atan2(direction.x, direction.y / tilt) / (TAU / 16.0)), 16)
 
 
+## 화면 밖에서 달려오거나 떠날 때
+func drive_to(x: float, seconds: float) -> Tween:
+	speed = maxf(200.0, absf(x - position.x) / seconds)
+	var tween := create_tween()
+	tween.tween_property(self, "position:x", x, seconds).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_callback(func() -> void: speed = 0.0)
+	return tween
+
+
 ## 기뻐서 폴짝 뛰고 빵빵
 func cheer() -> void:
 	_happy = 0.9
@@ -94,4 +104,4 @@ func cheer() -> void:
 
 
 func _repaint() -> void:
-	(_sprite.material as ShaderMaterial).set_shader_parameter("paint", World.CAR_COLORS[GameState.car_color])
+	(_sprite.material as ShaderMaterial).set_shader_parameter("paint", tint if tint.a > 0.0 else World.CAR_COLORS[GameState.car_color])

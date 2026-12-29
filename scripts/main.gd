@@ -1,12 +1,20 @@
 extends Node
-## 실행 씬. 월드맵과 마을 화면을 갈아 끼우고, 화면비가 달라도 1920x1080 내용을 가운데 둔다.
+## 실행 씬. 시작 의식·월드맵·마을·미션 화면을 갈아 끼우고, 미션 보상을 준다.
+## 화면비가 달라도 1920x1080 내용을 가운데 둔다.
 
 const World := preload("res://data/world_data.gd")
+const Missions := preload("res://data/mission_data.gd")
+const Burst := preload("res://scripts/burst.gd")
+const Intro := preload("res://scripts/intro.gd")
 const MAP := preload("res://scenes/world_map.tscn")
 const VILLAGE := preload("res://scenes/village.tscn")
+const COIN := preload("res://assets/sprites/coin.svg")
+const STAR := preload("res://assets/sprites/star.svg")
 const FADE := 0.25
 
-var screen: Node2D                       # 지금 화면(world_map 또는 village)
+var place := ""                          # intro / map / village / mission
+var screen: Node2D                       # 지금 화면
+var village_id := ""                     # 지금 있는 마을
 var switching := false
 
 @onready var hud: Control = $HUD/Bar
@@ -14,33 +22,53 @@ var switching := false
 
 
 func _ready() -> void:
-	hud.back_pressed.connect(go_map)
+	hud.back_pressed.connect(go_back)
 	get_viewport().size_changed.connect(_fit)
-	_show(_make_map())
+	if GameState.intro_done:
+		_show("map", _make_map())
+	else:
+		_show("intro", _make_intro())
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if event.is_pressed() and not event.is_echo() and event.physical_keycode in [KEY_ESCAPE, KEY_BACKSPACE]:
-		go_map()
+		go_back()
 
 
-## 안드로이드의 뒤로 가기 단추도 월드맵으로
+## 안드로이드의 뒤로 가기 단추
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		go_map()
+		go_back()
 
 
 func in_village() -> bool:
-	return screen.scene_file_path == VILLAGE.resource_path
+	return place == "village"
+
+
+func go_back() -> void:
+	match place:
+		"mission":
+			go_village(village_id)
+		"village":
+			go_map()
 
 
 func go_map() -> void:
-	if in_village():
-		_switch(_make_map)
+	_switch("map", _make_map)
 
 
 func go_village(id: String) -> void:
-	_switch(_make_village.bind(id))
+	_switch("village", _make_village.bind(id))
+
+
+func go_mission(id: String) -> void:
+	_switch("mission", _make_mission.bind(id))
+
+
+func _make_intro() -> Node2D:
+	var intro := Intro.new()
+	intro.finished.connect(go_map)
+	return intro
 
 
 func _make_map() -> Node2D:
@@ -50,30 +78,38 @@ func _make_map() -> Node2D:
 
 
 func _make_village(id: String) -> Node2D:
+	village_id = id
 	var v := VILLAGE.instantiate()
 	v.village = World.village(id)
-	v.coin_taken.connect(_fly_coin)
+	v.mission_chosen.connect(go_mission)
 	return v
 
 
-func _switch(make: Callable) -> void:
+func _make_mission(id: String) -> Node2D:
+	var mission: Node2D = load(Missions.find(village_id, id).script).new()
+	mission.completed.connect(_reward.bind(mission, id))
+	return mission
+
+
+func _switch(where: String, make: Callable) -> void:
 	if switching:
 		return
 	switching = true
 	veil.mouse_filter = Control.MOUSE_FILTER_STOP      # 바뀌는 동안 눌러도 아무 일 없게
 	await create_tween().tween_property(veil, "color:a", 1.0, FADE).finished
 	screen.queue_free()
-	_show(make.call())
+	_show(where, make.call())
 	await create_tween().tween_property(veil, "color:a", 0.0, FADE).finished
 	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	switching = false
 
 
-func _show(next: Node2D) -> void:
+func _show(where: String, next: Node2D) -> void:
+	place = where
 	screen = next
 	add_child(next)
 	_fit()
-	hud.set_back_visible(in_village())
+	hud.set_back_visible(where in ["village", "mission"])
 
 
 func _fit() -> void:
@@ -84,14 +120,44 @@ func _fit() -> void:
 	hud.size = Vector2(view.x, World.SIZE.y)
 
 
-## 코인이 HUD로 날아가는 연출
-func _fly_coin(from: Vector2) -> void:
+## 미션을 깼다: 저장부터 하고(도중에 꺼도 보상은 남는다) 폭죽, 코인과 별이 HUD로 날아간다.
+func _reward(mission: Node2D, id: String) -> void:
+	var reward := GameState.clear_mission(village_id, id)
+	hud.expect(reward.coins, reward.stickers)
+	Sound.play("success")
+	var center := screen.position + World.SIZE / 2.0 + Vector2(0, -60)
+	for at: Vector2 in [Vector2(0, 0), Vector2(-520, 120), Vector2(520, 120)]:
+		Burst.fire($HUD, center + at, 30)
+	for i: int in reward.stickers:
+		_fly(STAR, center, 3.2, 1.0, true)
+	for i: int in reward.coins:
+		_fly(COIN, center + Vector2((i - (reward.coins - 1) / 2.0) * 150.0, 230), 0.7, 1.2 + i * 0.15, false)
+	await get_tree().create_timer(Missions.PARTY_TIME).timeout
+	if screen != mission:                # 그새 뒤로 갔다
+		return
+	if reward.opened != "":
+		go_map()
+	else:
+		go_village(village_id)
+
+
+## 그림 하나가 튀어나와 잠시 머문 뒤 HUD로 날아간다
+func _fly(picture: Texture2D, from: Vector2, how_big: float, stay: float, sticker: bool) -> void:
 	var s := Sprite2D.new()
-	s.texture = preload("res://assets/sprites/coin.svg")
-	s.scale = Vector2(0.8, 0.8)
+	s.texture = picture
+	s.scale = Vector2.ZERO
 	s.position = from
+	s.z_index = 40
 	$HUD.add_child(s)
-	var tween := create_tween().set_parallel()
-	tween.tween_property(s, "position", hud.coin_target(), 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tween.tween_property(s, "scale", Vector2(0.42, 0.42), 0.6)
-	tween.chain().tween_callback(s.queue_free)
+	var tween := create_tween()
+	tween.tween_property(s, "scale", Vector2.ONE * how_big, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_interval(stay)
+	# 닿을 곳은 떠날 때 정한다(그새 화면이 바뀌면 HUD 자리도 바뀐다)
+	tween.tween_callback(func() -> void:
+		var go := create_tween().set_parallel()
+		go.tween_property(s, "position", hud.sticker_target() if sticker else hud.coin_target(), 0.5) \
+			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		go.tween_property(s, "scale", Vector2(0.42, 0.42), 0.5)
+		go.chain().tween_callback(func() -> void:
+			hud.landed(sticker)
+			s.queue_free()))

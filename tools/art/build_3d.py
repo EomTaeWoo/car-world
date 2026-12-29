@@ -3,7 +3,7 @@
 
 준비: Python 3.13에서 pip install bpy==5.2.6 pillow
 사용법: python tools/art/build_3d.py <대상> [--preview] [--out 폴더]
-대상: map | villages | street:<마을> | car_map | car_big | all
+대상: map | villages | street:<마을> | street:plain | room | car_map | car_big | car_side | cast | props | all
 배치 좌표(data/map_layout.json)는 게임과 함께 쓴다. 자리를 바꾸면 map과 villages를 다시 만든다.
 """
 import json, math, pathlib, random, sys, tempfile
@@ -518,18 +518,15 @@ VILLAGES = {"garage": v_garage, "racing": v_racing, "tuning": v_tuning, "cinema"
 # ---------------------------------------------------------------- 자동차(앞은 -y)
 
 
-def car(g, paint, simple=False, happy=False, spin=0.0):
-    g.blob((0, 0, .72), (.95, 1.35, .5), paint, e=.62)
-    g.blob((0, .22, 1.22), (.76, .86, .56), paint, e=.7)
-    glass = mat("BFE9FF", .15, .15, 0)
-    g.blob((0, -.36, 1.3), (.6, .3, .32), glass, e=.6, rot=(-22, 0, 0))
-    g.blob((0, .82, 1.3), (.55, .27, .28), glass, e=.6, rot=(20, 0, 0))
+def wheels(g, spin=0.0, simple=False, x=.84, ys=(-.78, .78), missing=0):
+    """missing=-1이면 왼쪽 바퀴 자리를 비우고 축만 남긴다(타이어 미션)"""
     for k in (-1, 1):
-        g.blob((k * .6, .22, 1.3), (.19, .52, .28), glass, e=.6, rot=(0, k * -10, 0))
-        g.blob((k * .97, -.35, 1.08), (.13, .1, .13), paint, e=.8)
-        g.blob((k * .62, 1.27, .82), (.13, .08, .1), "FF5A4F", e=.7)
-        for y in (-.78, .78):
-            w = Group((k * .84, y, .33), 0, 1, g)
+        for y in ys:
+            if k == missing:
+                g.cyl((k * (x - .02), y, .36), .3, .2, "4A4458", rot=(0, 90, 0), r=.05)
+                g.cyl((k * (x + .08), y, .36), .1, .12, "B9B2CC", rot=(0, 90, 0), r=.03)
+                continue
+            w = Group((k * x, y, .33), 0, 1, g)
             w.o.rotation_euler = (spin, 0, 0)
             w.cyl((0, 0, 0), .33, .26, "35333F", rot=(0, 90, 0), r=.09)
             w.cyl((k * .1, 0, 0), .19, .12, "FFFFFF", rot=(0, 90, 0), r=.03)
@@ -537,7 +534,10 @@ def car(g, paint, simple=False, happy=False, spin=0.0):
                 for a in (0, 60, 120):
                     w.box((k * .165, 0, 0), (.02, .06, .32), "B9B2CC", r=.01, rot=(a, 0, 0))
                 w.cyl((k * .165, 0, 0), .06, .05, "8F87A6", rot=(0, 90, 0), r=.02)
-        # 얼굴
+
+
+def face(g, happy=False, simple=False):
+    for k in (-1, 1):
         ex = k * .44
         if happy:
             g.tube([(ex + .2 * math.cos(t), -1.38 + .12 * abs(math.cos(t)), .82 + .2 * math.sin(t)) for t in [math.pi * i / 12 for i in range(13)]], .045, "2E2836")
@@ -554,6 +554,80 @@ def car(g, paint, simple=False, happy=False, spin=0.0):
         g.flat(pts, (0, -1.33, .68), .025, "5A1F2A", (90, 0, 0), curved=False, bevel=.025, bump=0)
         g.blob((0, -1.37, .52 if not happy else .48), (.14, .03, .07), "FF7F8F", bump=0)
 
+
+GLASS = ("BFE9FF", .15, .15, 0)
+
+
+def car(g, paint, simple=False, happy=False, spin=0.0, missing=0):
+    g.blob((0, 0, .72), (.95, 1.35, .5), paint, e=.62)
+    g.blob((0, .22, 1.22), (.76, .86, .56), paint, e=.7)
+    glass = mat(*GLASS)
+    g.blob((0, -.36, 1.3), (.6, .3, .32), glass, e=.6, rot=(-22, 0, 0))
+    g.blob((0, .82, 1.3), (.55, .27, .28), glass, e=.6, rot=(20, 0, 0))
+    for k in (-1, 1):
+        g.blob((k * .6, .22, 1.3), (.19, .52, .28), glass, e=.6, rot=(0, k * -10, 0))
+        g.blob((k * .97, -.35, 1.08), (.13, .1, .13), paint, e=.8)
+        g.blob((k * .62, 1.27, .82), (.13, .08, .1), "FF5A4F", e=.7)
+    wheels(g, spin, simple, missing=missing)
+    face(g, happy, simple)
+
+
+# ---------------------------------------------------------------- 등장인물(안내자와 친구 자동차)
+
+def c_guide(g, happy):
+    """정비소 아저씨: 파란 모자, 콧수염, 지붕 위 공구"""
+    car(g, mat("F58A2E", .3, 0, .05), happy=happy)
+    h = Group((0, -.05, 1.72), 0, 1, g)
+    h.blob((0, .05, .1), (.55, .55, .3), "2F6FD0", e=.8)
+    h.blob((0, -.5, .02), (.46, .34, .06), "2458AE", e=.8, rot=(8, 0, 0))
+    h.cyl((0, -.5, .2), .15, .06, "FFD93D", rot=(78, 0, 0))
+    for k in (-1, 1):
+        g.blob((k * .17, -1.44, .7), (.23, .08, .095), "6B3F24", rot=(0, k * 16, 0), bump=.4)
+        g.blob((k * .36, -1.43, .66), (.1, .06, .07), "6B3F24", rot=(0, k * -30, 0), bump=.4)
+        g.blob((k * .44, -1.26, 1.22), (.2, .07, .06), "6B3F24", rot=(0, k * 12, 0), bump=.4)
+
+
+def c_bus(g, happy):
+    paint = mat("35B57A", .3, 0, .05)
+    g.blob((0, .15, 1.12), (.98, 1.5, .92), paint, e=.4)
+    g.blob((0, .15, 1.98), (.84, 1.3, .12), "FFFFFF", e=.5)
+    glass = mat(*GLASS)
+    g.blob((0, -1.24, 1.55), (.78, .14, .3), glass, e=.45)
+    for k in (-1, 1):
+        for y in (-.75, .1, .95):
+            g.blob((k * .93, y, 1.5), (.09, .34, .26), glass, e=.45)
+        g.box((k * .97, .15, .95), (.04, 2.5, .1), "FFFFFF", r=.02)
+    wheels(g, ys=(-.8, 1.0), x=.88)
+    face(g, happy)
+
+
+def c_fire(g, happy):
+    red = mat("F0453A", .3, 0, .05)
+    g.blob((0, -.45, 1.0), (.96, .9, .78), red, e=.45)
+    g.blob((0, .75, .85), (.95, 1.0, .5), red, e=.4)
+    glass = mat(*GLASS)
+    g.blob((0, -1.18, 1.42), (.76, .16, .27), glass, e=.45)
+    for k in (-1, 1):
+        g.blob((k * .9, -.5, 1.38), (.1, .4, .25), glass, e=.45)
+        g.box((k * .95, .4, .8), (.05, 2.1, .13), "FFFFFF", r=.02)
+        g.box((k * .2, .55, 1.62), (.07, 2.3, .07), "E4E7EE", r=.03, rot=(6, 0, 0))
+        g.blob((k * .3, -.5, 1.84), (.18, .16, .14), "4AA3F0", glow=.6)
+    for i in range(7):
+        g.box((0, -.4 + i * .32, 1.51 + i * .034), (.4, .06, .06), "E4E7EE", r=.02)
+    wheels(g, ys=(-.75, 1.0), x=.88)
+    face(g, happy)
+
+
+def c_police(g, happy):
+    car(g, mat("F7F7FB", .3, 0, .05), happy=happy)
+    g.blob((0, .1, .7), (.965, .62, .47), "3767C8", e=.6)
+    g.box((0, .15, 1.8), (.8, .22, .08), "4A4458", r=.03)
+    g.blob((-.24, .15, 1.9), (.19, .14, .13), "F0453A", glow=.6); g.blob((.24, .15, 1.9), (.19, .14, .13), "3C8DFF", glow=.6)
+    for k in (-1, 1):
+        g.star((k * .985, .1, .78), .2, "FFD93D", .02, rot=(90, 0, 90))
+
+
+CAST = {"guide": (c_guide, -30), "friend_bus": (c_bus, -36), "friend_fire": (c_fire, -36), "friend_police": (c_police, -36)}
 
 # ---------------------------------------------------------------- 장면
 
@@ -661,7 +735,7 @@ def do_villages():
         save(render((1280, 1100), True), f"village_{vid}")
 
 
-SKY = {"garage": ("FFD9A0", "FFF3DC"), "racing": ("8FD6FF", "E8F8FF"), "tuning": ("C9A8FF", "F6EAFF"), "cinema": ("4B55B8", "C9A0E0"), "study": ("9BE0D0", "F2FFE8")}
+SKY = {"plain": ("8FD6FF", "FFF6E0"), "garage": ("FFD9A0", "FFF3DC"), "racing": ("8FD6FF", "E8F8FF"), "tuning": ("C9A8FF", "F6EAFF"), "cinema": ("4B55B8", "C9A0E0"), "study": ("9BE0D0", "F2FFE8")}
 
 
 def do_street(vid):
@@ -681,7 +755,8 @@ def do_street(vid):
         g.box((i * 1.3, -3.3, .085), (.65, .13, .01), "FFFFFF", r=0)
     for x, y, r in ((-14, 26, 9), (0, 32, 10), (15, 27, 9.5), (-28, 30, 11), (30, 30, 11)):
         g.blob((x, y, -2), (r, r * .6, r * .42), "9AD84F", bump=.2)
-    VILLAGES[vid](Group((0, 2.3, 0), 0, 1.4, g))
+    if vid in VILLAGES:             # plain은 건물 없는 거리(시작 의식)
+        VILLAGES[vid](Group((0, 2.3, 0), 0, 1.4, g))
     for x, y, k in ((-6.2, 2.5, 1.9), (6.4, 2.8, 2.0), (-8.5, 5, 2.2), (9, 5.5, 2.2), (-4.8, 6, 1.8), (5, 6.5, 1.8), (-11, 3, 2), (11.5, 3, 2)):
         tree(g, (x, y, 0), k, rng.choice(("4FAE3F", "5DBB45")), rng.choice((None, "F04A3C")))
     for i in range(26):
@@ -732,6 +807,131 @@ def atlas(frames, columns, name):
         save(sheet, name + suffix, 90)
 
 
+def do_car_side():
+    """타이어 미션용: 옆에서 본 모습, 앞쪽(왼편) 바퀴 두 자리가 비어 있다. 보통 얼굴과 기쁜 얼굴"""
+    atlas([car_frame(640, 8, 60, 3.7, .85, missing=-1, happy=h) for h in (False, True)], 2, "car_side")
+
+
+def do_cast():
+    """안내자와 친구 자동차: 왼쪽 앞을 본다. 보통 얼굴과 기쁜 얼굴"""
+    for name, (build, turn) in CAST.items():
+        sheet = Image.new("RGBA", (1280, 640))
+        for i in (0, 1):
+            reset()
+            ortho(4.2, 14, (0, 0, 1.05))
+            build(Group((0, 0, 0), turn), bool(i))
+            f = render((640, 640), True)
+            sheet = sheet.resize((f.width * 2, f.height)) if i == 0 else sheet
+            sheet.paste(f, (i * f.width, 0))
+        save(sheet, name)
+
+
+TIRES = (("star", "FFC93D"), ("heart", "FF6FA0"), ("circle", "4AA3F0"), ("square", "7CC94A"), ("triangle", "FF8A2E"), ("flower", "A974F5"))
+
+
+def p_tire(g, shape, color):
+    """정면에서 본 타이어. 테 색과 가운데 모양이 저마다 다르다"""
+    g.ring((0, 0, 0), .8, .21, "35333F", rot=(90, 0, 0))
+    g.cyl((0, 0, 0), .66, .3, color, rot=(90, 0, 0), r=.08)
+    white = lambda pts, bevel=.05: g.flat(pts, (0, -.17, 0), .04, "FFFFFF", (90, 0, 0), curved=False, bevel=bevel, bump=0)
+    if shape == "star":
+        g.star((0, -.17, 0), .45, "FFFFFF", .03)
+    elif shape == "heart":
+        white([(.027 * 16 * math.sin(t) ** 3, .027 * (13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t))) for t in [math.tau * (i + .5) / 40 for i in range(40)]], .004)
+    elif shape == "circle":
+        g.cyl((0, -.17, 0), .4, .1, "FFFFFF", rot=(90, 0, 0), r=.04)
+    elif shape == "square":
+        g.box((0, -.17, 0), (.68, .1, .68), "FFFFFF", r=.05)
+    elif shape == "triangle":
+        white([(0, .42), (-.4, -.27), (.4, -.27)])
+    else:
+        for i in range(5):
+            g.blob((.25 * math.sin(i * math.tau / 5), -.17, .25 * math.cos(i * math.tau / 5)), (.2, .06, .2), "FFFFFF", bump=0)
+        g.blob((0, -.22, 0), (.14, .06, .14), "FFD93D", bump=0)
+
+
+def p_pump(g):
+    g.box((0, 0, .1), (1.5, .9, .2), "D8D2DC", r=.08)
+    g.box((0, 0, 1.25), (1.15, .7, 2.2), "F04A3C", r=.18)
+    g.box((0, -.33, 1.7), (.82, .12, .62), "FFFFFF", r=.08)
+    g.box((0, -.38, 1.7), (.68, .08, .48), "BFE9FF", r=.05, bump=0)
+    g.blob((0, -.44, 1.66), (.13, .04, .15), "FF9F45", bump=0); g.cyl((0, -.44, 1.84), .1, .16, "FF9F45", top=.005, r=0, bump=0)
+    g.box((0, -.36, .8), (1.17, .05, .22), "FFFFFF", r=.02)
+    g.blob((0, 0, 2.5), (.42, .3, .3), "FFD93D"); g.star((0, -.3, 2.55), .16, "FFFFFF", .02)
+    g.box((.66, -.1, 1.35), (.2, .3, .6), "4A4458", r=.06)
+
+
+def p_sponge(g):
+    g.blob((0, 0, .32), (.85, .5, .32), "FFD23D", e=.5, bump=1.0)
+    for i in range(9):
+        g.blob((-.6 + (i % 5) * .3, -.47, .2 + (i % 3) * .13), (.06, .03, .05), "E0A91E")
+    for x, y, z, k in ((-.5, -.1, .72, .28), (0, -.15, .82, .36), (.45, -.05, .7, .27), (.78, -.25, .5, .18), (-.82, -.25, .45, .17), (.2, -.4, .62, .16)):
+        g.blob((x, y, z), (k, k, k), mat("EAF8FF", .1, .15, 0))
+
+
+def p_home(g):
+    """시작 의식에서 받는 내 차고"""
+    slab = lambda w, h, y, d, c: g.flat([(-w, 0)] + [(w * math.copysign(abs(math.cos(t)) ** .7, math.cos(t)), h * .5 + h * .5 * math.sin(t) ** .7) for t in [math.pi * (1 - i / 24) for i in range(25)]] + [(w, 0)],
+                                         (0, y, 0), d / 2, c, (90, 0, 0), curved=False, bevel=.05)
+    slab(1.75, 2.35, 0, 1.9, "6EC6FF"); slab(1.95, 2.6, .12, 1.6, "FF7FA6"); slab(1.35, 1.8, -.96, .16, "FFFFFF"); slab(1.15, 1.6, -1.02, .16, "3F5E86")
+    for i in range(3):
+        g.box((0, -1.13, 1.5 - i * .13), (1.7 + i * .16, .05, .1), "FFE9A8", r=.03)
+    g.star((0, -1.05, 2.4), .42, "FFD93D")
+    for k in (-1, 1):
+        g.blob((k * 1.62, -1.05, .22), (.3, .28, .24), "55B446", bump=.5)
+        for i in range(3):
+            flower(g, (k * (1.45 + i * .2), -1.25 - (i % 2) * .1, .15), ("FFFFFF", "FF8FC0", "FFB347")[i], 1.5)
+
+
+def do_props():
+    for shape, color in TIRES:
+        reset(); ortho(2.2, 0)
+        p_tire(Group(), shape, color)
+        save(render((360, 360), True), f"tire_{shape}")
+    for name, build, size, width, elevation, z, turn in (("pump", p_pump, (480, 720), 2.2, 10, 1.4, 12), ("sponge", p_sponge, (360, 300), 2.3, 25, .5, 12), ("home", p_home, (960, 720), 4.9, 10, 1.45, 0)):
+        reset(); ortho(width, elevation, (0, 0, z))
+        if size[1] > size[0]:
+            bpy.context.scene.camera.data.sensor_fit = "HORIZONTAL"
+        build(Group((0, 0, 0), turn))
+        save(render(size, True), name)
+
+
+def do_room():
+    """미션 화면 배경: 정비소 안. 바닥 앞쪽에 자동차가 선다"""
+    reset()
+    c = bpy.data.cameras.new("c")
+    c.lens = 42
+    o = bpy.data.objects.new("c", c)
+    o.location, o.rotation_euler = (0, -11.5, 1.95), (math.radians(85), 0, 0)
+    bpy.context.collection.objects.link(o)
+    bpy.context.scene.camera = o
+    g = Group()
+    g.box((0, 0, -.3), (60, 14, .6), "E9D3B0", r=0)
+    for i in range(-12, 13):
+        g.box((i * 1.6, -2, .004), (.04, 14, .01), "D5B98E", r=0)
+    g.box((0, 3.2, 4), (60, .4, 9), "FFE7C4", r=0)
+    g.box((0, 2.95, .55), (60, .12, 1.1), "FF9F45", r=.03); g.box((0, 2.9, 1.14), (60, .16, .1), "FFFFFF", r=.03)
+    for x in (-4.9, 4.9):              # 둥근 창문
+        g.cyl((x, 2.95, 3.1), .95, .2, "FFFFFF", rot=(90, 0, 0), r=.06); g.cyl((x, 2.88, 3.1), .78, .2, "9FE0FF", rot=(90, 0, 0), r=.02, glow=.35, bump=0)
+        g.box((x, 2.75, 3.1), (1.6, .06, .09), "FFFFFF", r=.02); g.box((x, 2.75, 3.1), (.09, .06, 1.6), "FFFFFF", r=.02)
+    g.box((0, 2.6, 2.35), (4.6, .7, .12), "B57A45", r=.04)       # 선반
+    for x, c1, w in ((-1.9, "F04A3C", .6), (-1.1, "4AA3F0", .5), (.1, "FFC93D", .7), (1.0, "7CC94A", .5), (1.8, "A974F5", .55)):
+        g.box((x, 2.55, 2.4 + w * .4), (w, .45, w * .75), c1, r=.07); g.box((x, 2.3, 2.42 + w * .45), (w * .4, .04, w * .16), "FFFFFF", r=.02)
+    for i, x in enumerate((-1.5, -.5, .5, 1.5)):
+        t = Group((x, 2.7, 3.55), 0, .75, g)
+        wrench(t, (0, 0, 0), .8, ("8FA3C8", "FF8A7A", "8FA3C8", "FFD36B")[i])
+    for x in (-8.2, 8.2):
+        for i in range(4):
+            g.ring((x, 1.9, .25 + i * .4), .5, .24, "3B3945")
+    for x in (-6.8, 6.8):
+        g.box((x, 2.0, .6), (1.1, .8, 1.2), "E5432F", r=.1)
+        for z in (.35, .7, 1.0):
+            g.box((x, 1.58, z), (.85, .05, .22), "FFB3A8", r=.03)
+    cone(g, (-5.6, 1.4, 0), 1.6); cone(g, (5.6, 1.4, 0), 1.6)
+    g.blob((0, -3.3, .0), (7.5, 1.5, .02), "F6E6CB", e=.6)
+    save(render(CANVAS).convert("RGB"), "room", 88)
+
+
 def do_car_map():
     """월드맵용: 16방향(0=화면 아래쪽을 봄, 반시계로 22.5도씩)"""
     atlas([car_frame(256, LAYOUT["elevation"], i * 22.5, 3.6, .7, spin=i) for i in range(16)], 4, "car_map")
@@ -751,12 +951,12 @@ def do_car_big():
 
 
 if __name__ == "__main__":
-    for target in [a for a in sys.argv[1:] if a in ("map", "villages", "car_map", "car_big", "all") or a.startswith("street:")]:
+    for target in [a for a in sys.argv[1:] if a in ("map", "villages", "car_map", "car_big", "car_side", "cast", "props", "room", "all") or a.startswith("street:")]:
         if target == "all":
-            do_map(); do_villages(); do_car_map(); do_car_big()
-            for v in IDS:
+            do_map(); do_villages(); do_car_map(); do_car_big(); do_car_side(); do_cast(); do_props(); do_room()
+            for v in (*IDS, "plain"):
                 do_street(v)
         elif target.startswith("street:"):
             do_street(target[7:])
         else:
-            {"map": do_map, "villages": do_villages, "car_map": do_car_map, "car_big": do_car_big}[target]()
+            {"map": do_map, "villages": do_villages, "car_map": do_car_map, "car_big": do_car_big, "car_side": do_car_side, "cast": do_cast, "props": do_props, "room": do_room}[target]()

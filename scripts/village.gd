@@ -1,19 +1,26 @@
 extends Node2D
-## 마을 화면(임시). 단계 1부터 마을마다 미션 화면으로 바뀐다.
-## 지금은 건물과 내 자동차, 저장을 눈으로 확인할 코인 하나만 있다.
+## 마을 화면: 거리 풍경, 내 자동차, 안내자. 미션이 있는 마을은 큰 그림 카드로 고른다.
+## 아직 미션이 없는 마을은 안내자가 "곧 열려요" 하고 알려 준다.
 
-signal coin_taken(from: Vector2)         # 화면 좌표
+signal mission_chosen(id: String)
 
 const World := preload("res://data/world_data.gd")
+const Missions := preload("res://data/mission_data.gd")
 const Car := preload("res://scripts/car.gd")
+const NpcCar := preload("res://scripts/npc_car.gd")
+const PictureBubble := preload("res://scripts/picture_bubble.gd")
+const PictureButton := preload("res://scripts/picture_button.gd")
+const STAR := preload("res://assets/sprites/star.svg")
 const GROUND := 965.0                     # 자동차 바퀴가 닿는 길의 높이
-const TRIAL_COINS := 1                   # 임시 코인. 단계 1에서 미션 보상으로 바꾼다
+const CARD := Vector2(300, 350)
+const CARD_GAP := 34.0
+const CARD_TOP := 620.0
 
 var village: Dictionary = World.VILLAGES[0]
 var car := Car.new(true)
-var coin := Button.new()
-
-var _time := 0.0
+var guide := NpcCar.new("guide", Vector2(1670, GROUND), 0.95)
+var bubble := PictureBubble.new()
+var cards := {}                          # 미션 id → PictureButton
 
 
 func _ready() -> void:
@@ -22,37 +29,46 @@ func _ready() -> void:
 	street.position = World.SIZE / 2.0
 	add_child(street)
 	car.position = Vector2(-620, GROUND)
+	car.scale = Vector2(0.9, 0.9)
 	add_child(car)
 	_add_touch(car, Rect2(-210, -320, 420, 340), car.cheer)
-	coin.icon = preload("res://assets/sprites/coin.svg")
-	coin.flat = true
-	coin.expand_icon = true
-	coin.size = Vector2(170, 170)
-	coin.position = Vector2(1330, 790)
-	coin.pivot_offset = coin.size / 2.0
-	for state in ["normal", "hover", "pressed", "focus", "hover_pressed"]:
-		coin.add_theme_stylebox_override(state, StyleBoxEmpty.new())
-	coin.pressed.connect(_take_coin)
-	add_child(coin)
-	coin.grab_focus()
-	car.speed = 900.0
-	var tween := create_tween()
-	tween.tween_property(car, "position:x", 700.0, 1.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tween.tween_callback(func() -> void:
-		car.speed = 0.0
-		Sound.play("arrive"))
+	add_child(guide)
+	var missions := Missions.of(village.id)
+	var next: Dictionary = GameState.next_mission(village.id)
+	var left := (World.SIZE.x - missions.size() * CARD.x - (missions.size() - 1) * CARD_GAP) / 2.0
+	for i in missions.size():
+		var m: Dictionary = missions[i]
+		var card := PictureButton.new(load("res://assets/sprites/%s.webp" % m.picture), Vector2(left + i * (CARD.x + CARD_GAP), CARD_TOP), CARD)
+		card.caption = m.name
+		card.badge = STAR if GameState.is_cleared(village.id, m.id) else null
+		card.pulse = not next.is_empty() and next.id == m.id
+		card.pressed.connect(func() -> void: mission_chosen.emit(m.id))
+		add_child(card)
+		cards[m.id] = card
+	if not missions.is_empty():
+		cards[next.id if not next.is_empty() else missions[0].id].grab_focus()
+	add_child(bubble)
+	var arrive := car.drive_to(255.0 if not missions.is_empty() else 700.0, 1.2)
+	arrive.tween_callback(func() -> void:
+		Sound.play("arrive")
+		_guide(next))
 
 
-func _process(delta: float) -> void:
-	_time += delta
-	coin.scale = Vector2.ONE * (1.0 + sin(_time * 4.0) * 0.05)
-
-
-func _take_coin() -> void:
-	coin.hide()
-	coin_taken.emit(coin.get_global_transform_with_canvas() * (coin.size / 2.0))
-	Sound.play("coin")
-	GameState.add_coins(TRIAL_COINS)
+## 안내자가 다음에 할 일 하나를 그림으로 알려 준다
+func _guide(next: Dictionary) -> void:
+	var here := World.index_of(village.id)
+	var picture := ""
+	var words := ""
+	if not next.is_empty():
+		picture = next.picture
+		words = next.guide
+	elif Missions.of(village.id).is_empty():
+		picture = "village_%s" % village.id
+		words = "곧 놀 수 있어요!"
+	else:
+		picture = "village_%s" % World.VILLAGES[mini(here + 1, World.VILLAGES.size() - 1)].id
+		words = "참 잘했어요!"
+	bubble.popup(Vector2(1640, 640), [load("res://assets/sprites/%s.webp" % picture)], words)
 
 
 ## 그림 위에 보이지 않는 누름 영역을 붙인다

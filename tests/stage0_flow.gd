@@ -13,6 +13,7 @@ func _ready() -> void:
 	SaveStore.key = "test-stage0"
 	SaveStore.write("")
 	GameState.load_game()
+	GameState.finish_intro()             # 시작 의식은 stage1_flow가 확인한다
 	main = MAIN.instantiate()
 	add_child(main)
 	await wait(0.3)
@@ -35,9 +36,9 @@ func _ready() -> void:
 	await wait(0.5)
 	check(main.screen.car.frames_seen.size() >= 4, "마을로 들어올 때 바퀴가 돈다")
 	await wait(0.8)
-	tap(main.screen.coin.get_global_transform_with_canvas() * (main.screen.coin.size / 2.0))
+	GameState.add_coins(1)
 	await wait(0.2)
-	check(GameState.coins == 1 and main.hud.coin_label.text == "1", "코인을 누르면 숫자가 오른다")
+	check(GameState.coins == 1 and main.hud.coin_label.text == "1", "코인을 받으면 숫자가 오른다")
 	tap(center(main.hud.back))
 	tap(center(main.hud.back))
 	await wait(0.9)

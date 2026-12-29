@@ -8,6 +8,7 @@ func _ready() -> void:
 	SaveStore.key = "test-stage0-shots"
 	SaveStore.write("")
 	GameState.load_game()
+	GameState.finish_intro()
 	var main: Node = preload("res://scenes/main.tscn").instantiate()
 	add_child(main)
 	await shot("map", 0.5)

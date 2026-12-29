@@ -18,6 +18,7 @@ var _picture := Sprite2D.new()
 var _lock := Sprite2D.new()
 var _time := 0.0
 var _shake: Tween
+var _opening := false                    # 열리는 연출 동안은 아직 잠긴 모습
 
 
 func setup(village: Dictionary) -> void:
@@ -48,6 +49,8 @@ func setup(village: Dictionary) -> void:
 
 
 func refresh() -> void:
+	if _opening:
+		return
 	locked = not GameState.is_unlocked(data.id)
 	_lock.visible = locked
 	(_picture.material as ShaderMaterial).set_shader_parameter("amount", 1.0 if locked else 0.0)
@@ -62,6 +65,30 @@ func _process(delta: float) -> void:
 	# 열린 마을은 "눌러 봐!" 하고 통통 튄다
 	var bounce := sin(_time * 4.0) * 0.022
 	_picture.scale = Vector2(1.0 - bounce * 0.5, 1.0 + bounce) * PICTURE_SCALE * (0.94 if is_pressed() else 1.0)
+
+
+## 새로 열린 마을: 잠긴 모습에서 자물쇠가 튀어 오르며 색이 돌아온다
+func play_opening() -> void:
+	_opening = true
+	locked = true
+	_lock.show()
+	var fade := _picture.material as ShaderMaterial
+	fade.set_shader_parameter("amount", 1.0)
+	var home := _lock.position
+	var tween := create_tween()
+	tween.tween_interval(0.7)
+	tween.tween_callback(shake)
+	tween.tween_interval(0.5)
+	tween.tween_property(_lock, "position:y", home.y - 90.0, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(_lock, "rotation", 0.5, 0.3)
+	tween.tween_property(_lock, "modulate:a", 0.0, 0.25)
+	tween.parallel().tween_property(fade, "shader_parameter/amount", 0.0, 0.5)
+	await tween.finished
+	_lock.position = home
+	_lock.rotation = 0.0
+	_lock.modulate.a = 1.0
+	_opening = false
+	refresh()
 
 
 ## 잠긴 마을: 부드럽게 좌우로 흔든다
