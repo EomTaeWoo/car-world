@@ -118,7 +118,8 @@ func _process(delta: float) -> void:
 				say(preload("res://assets/sprites/signal_green.svg"), "초록불! 출발!")
 	velocity = maxf(0.0, place - _before) / maxf(delta, 0.001) if driving else 0.0      # 잔상과 흐림이 진짜 빠르기를 따른다
 	_before = place
-	friends[0].position.x = screen_x(place) - 50.0 + (sin(_time * 1.3) * 40.0 if driving else 0.0)
+	if podium == null:                   # 시상대에 오르면 트랙을 따라가지 않는다
+		friends[0].position.x = screen_x(place) - 50.0 + (sin(_time * 1.3) * 40.0 if driving else 0.0)
 	for i in _signals.size():
 		_signals[i].position = Vector2(screen_x(i * Data.SIGNAL_GAP + SIGNAL_AHEAD), 660)
 		_signals[i].get_child(1).queue_redraw()

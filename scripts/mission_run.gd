@@ -86,7 +86,7 @@ func _process(delta: float) -> void:
 			slow_motion()
 		if not finished and place >= finish:
 			_cross()
-	for i in friends.size():
+	for i in friends.size() if podium == null else 0:      # 시상대에 오르면 트랙을 따라가지 않는다
 		if started:
 			# 곁에서 앞서거니 뒤서거니. 내가 멈추면 조금 앞에서 기다린다
 			var goal := place + 70.0 + sin(_time * (0.8 + i * 0.35) + i * 2.5) * 210.0

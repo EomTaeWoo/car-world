@@ -1853,7 +1853,7 @@ def iso_room(name, wall, trim, floor, furnish):
     for k, turn in ((-1, 45), (1, -45)):
         w = Group(corner, turn)
         w.box((k * 13, .15, 8), (26, .3, 17), wall[k > 0], r=0, smooth=False, rough=.9, tex="plaster")
-        w.box((k * 12.9, -.05, .5), (26.2, .14, 1.0), trim, r=.03); w.box((k * 12.9, -.09, 1.04), (26.2, .2, .1), "FFFFFF", r=.03)
+        w.box((k * 12.9, -.05, .5), (26.2, .14, 1.0), trim, r=.03); w.box((k * 12.9, -.09, 1.04 + (k > 0) * .01), (26.2, .2, .1), "FFFFFF", r=.03)      # 겹친 윗면이 까맣게 되지 않게 조금 어긋나게
         walls.append(w)
     furnish(*walls)
     save(render(CANVAS).convert("RGB"), name, 88)

@@ -115,6 +115,8 @@ func signals() -> void:
 			await until(func() -> bool: return not m.driving, 6.0)
 			check(m.light == "red" and m.place == (i + 1) * Data.SIGNAL_GAP, "신호등 %d: 다음 빨간불 앞에서 멈춘다" % (i + 1))
 	await until(func() -> bool: return m.done, 8.0)
+	check(m.friends[0].position.x < m.PODIUM_AT.x - 200.0 and m.guide.position.x > m.PODIUM_AT.x + 200.0, "신호등: 친구와 안내자도 시상대의 제자리에 선다")
+	await shot("signal_podium")
 	await until(func() -> bool: return main.place != "mission" and not main.switching, 6.0)
 
 
