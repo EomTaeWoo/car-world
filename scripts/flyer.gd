@@ -3,7 +3,9 @@ extends Node2D
 
 signal landed
 
+const Glow := preload("res://scripts/glow.gd")
 const TAIL := 7
+const GHOSTS := 3                        # 지나온 자리에 옅게 남는 같은 그림
 
 var _picture: Texture2D
 var _from: Vector2
@@ -43,7 +45,12 @@ func _draw() -> void:
 	for i in range(TAIL, 0, -1):
 		var back := _t - i * 0.035
 		if back > 0.0:
-			draw_circle(_at(back), 20.0 * (1.0 - float(i) / (TAIL + 1)), Color(1.0, 0.9, 0.45, 0.5 * (1.0 - float(i) / (TAIL + 1))))
+			Glow.dot(self, _at(back), 20.0 * (1.0 - float(i) / (TAIL + 1)), Color(1.0, 0.9, 0.45, 0.5 * (1.0 - float(i) / (TAIL + 1))))
 	var half := _picture.get_size() * lerpf(_size, 0.42, _t) / 2.0
+	for i in range(GHOSTS, 0, -1):
+		var back := _t - i * 0.05
+		if back > 0.0:
+			draw_set_transform(_at(back), sin(back * TAU) * 0.25, Vector2.ONE * (1.0 - i * 0.12))
+			draw_texture_rect(_picture, Rect2(-half, half * 2.0), false, Color(1, 1, 1, 0.42 - i * 0.11))
 	draw_set_transform(_at(_t), sin(_t * TAU) * 0.25, Vector2.ONE)
 	draw_texture_rect(_picture, Rect2(-half, half * 2.0), false)

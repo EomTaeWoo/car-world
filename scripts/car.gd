@@ -11,6 +11,7 @@ const Cars := preload("res://data/car_data.gd")
 const Decor := preload("res://scripts/car_decor.gd")
 const Motion := preload("res://scripts/car_motion.gd")
 const Iso := preload("res://scripts/iso.gd")
+const Feel := preload("res://data/juice_data.gd")
 const PAINT := preload("res://scripts/car_paint.gdshader")
 const HAPPY_FRAME := 4
 const IDLE_FRAME := 0
@@ -19,6 +20,7 @@ const FRONT_RIGHT := 1                   # Iso.facing의 방향 번호
 const SIDES := [0, 2, 3, 4]              # _dir 그림의 칸 순서
 const BIG_UNIT := 159.0                  # 모델 1단위를 보여 줄 크기(px). 종류가 달라도 같은 크기로 보인다
 const MAP_UNIT := 49.8
+const TRAIL_PART := Rect2(0.0, 0.06, 0.5, 0.82)    # 잔상은 자동차 뒤로 보이는 왼쪽만 그린다(나머지는 자동차에 가린다)
 const WHEEL_FRAMES := 4                  # 바퀴살 60도를 네 장에 나눠 그렸다
 const WHEEL_ADVANCE := 0.26              # 그림 한 장마다 도는 각도(라디안, 15도)
 
@@ -43,6 +45,11 @@ var _file := ""
 var _size := 1.0
 var _lift := 0.0                         # 점프 높이
 var _jump: Tween
+var form := 0.0                          # 웅크림(음수)과 쭉 폄(양수)의 비율. 바퀴는 땅에 붙어 있다
+var sway := 0.0                          # 씻겨 줄 때처럼 기분 좋게 좌우로 흔들리는 세기(0~1). 두면 잦아든다
+var trail := 0.0                         # 빨리 달릴 때 뒤에 남는 잔상의 세기(0~1)
+var _forming: Tween
+var _ghosts: Array[Sprite2D] = []
 
 
 func _init(use_big := false) -> void:
@@ -70,6 +77,7 @@ func _process(delta: float) -> void:
 		_motion.update(position, speed, delta, heading)
 	_happy = maxf(0.0, _happy - delta)
 	_wow = maxf(0.0, _wow - delta)
+	sway = move_toward(sway, 0.0, delta * 1.4)
 	var asleep := big and is_asleep()
 	var bounce := 0.0
 	var tilt := 0.0
@@ -82,7 +90,7 @@ func _process(delta: float) -> void:
 	_sprite.position.y = -bounce - _lift
 	var way := Iso.facing(heading) if big else 0
 	var flip := -1.0 if way > 4 else 1.0         # 왼쪽 방향은 오른쪽 그림을 뒤집는다
-	_sprite.rotation = tilt
+	_sprite.rotation = tilt + sin(_time * 7.0) * 0.03 * sway
 	if not big:
 		_sprite.frame = direction_frame(heading)
 		_decor.turn = _sprite.frame * TAU / 16.0
@@ -105,6 +113,8 @@ func _process(delta: float) -> void:
 	_sprite.scale = Vector2(_size * flip, _size * squash)
 	if big:
 		_motion.pose(_sprite, flip if way % 4 != 0 else 0.0)
+	_sprite.scale *= Vector2(1.0 - form * 0.6, 1.0 + form)
+	_show_trail()
 	ways_seen[way] = true
 	frames_seen[_sprite.frame if _sheet in ["big", "map"] else _sheet + str(_sprite.frame)] = true
 	_decor.roll = _roll
@@ -210,6 +220,80 @@ func _hop(height: float) -> void:
 	_jump.tween_property(self, "_lift", height, 0.18).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
 	_jump.tween_property(self, "_lift", 0.0, 0.42).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BOUNCE)
 	create_tween().tween_callback(_motion.press.bind(1.6)).set_delay(0.33)      # 처음 땅에 닿는 때
+
+
+## 출발을 기다리며 몸을 낮춘다(anticipation). how_much는 0~1
+func crouch(how_much: float, seconds := 0.25) -> void:
+	_reform([[-Feel.CROUCH * how_much, seconds]])
+
+
+## 웅크렸던 몸을 쭉 펴며 튀어 나간다(stretch)
+func launch() -> void:
+	_reform([[Feel.LAUNCH, 0.1], [-Feel.LAUNCH * 0.4, 0.16], [Feel.LAUNCH * 0.15, 0.14], [0.0, 0.14]])
+
+
+## 말랑하게 한 번 출렁인다. how_much가 양수면 눌렸다 펴지고, 음수면 늘었다 눌린다
+func wobble(how_much := 0.12) -> void:
+	_reform([[-how_much, 0.09], [how_much * 0.6, 0.12], [-how_much * 0.25, 0.1], [0.0, 0.1]])
+
+
+## 볼이 부풀었다 꺼진다. 기쁜 얼굴일 때만 보인다
+func puff_cheeks(seconds: float) -> void:
+	var tween := create_tween()
+	tween.tween_method(_cheek, 0.0, Feel.CHEEK, seconds * 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_method(_cheek, Feel.CHEEK, 0.0, seconds * 0.6).set_trans(Tween.TRANS_SINE)
+
+
+func cheek() -> float:
+	var now: Variant = (_sprite.material as ShaderMaterial).get_shader_parameter("cheek")
+	return now if now else 0.0
+
+
+func _cheek(how_much: float) -> void:
+	(_sprite.material as ShaderMaterial).set_shader_parameter("cheek", how_much if _sheet == "big" else 0.0)
+
+
+## 새 스티커를 척 붙인다: 크게 나타나 눌리며 자리를 잡는다. 붙은 자리(이 자동차 기준)를 돌려준다
+func slap_sticker() -> Vector2:
+	var tween := create_tween()
+	_decor.pop = Vector2(2.1, 2.1)
+	for step: Array in [[Vector2(0.8, 0.8), 0.14], [Vector2(1.25, 0.85), 0.09], [Vector2(0.92, 1.12), 0.1], [Vector2.ONE, 0.12]]:
+		tween.tween_property(_decor, "pop", step[0], step[1]).set_trans(Tween.TRANS_SINE)
+	return _sprite.transform * _decor.sticker_spot()
+
+
+func _reform(steps: Array) -> void:
+	if _forming:
+		_forming.kill()
+	_forming = create_tween()
+	for step: Array in steps:
+		_forming.tween_property(self, "form", step[0], step[1]).set_trans(Tween.TRANS_SINE)
+
+
+## 잔상: 지금 모습을 옅게 뒤로 늘어놓는다. 천천히 달리면 그리지 않는다
+func _show_trail() -> void:
+	if trail <= 0.0:
+		for ghost in _ghosts:
+			ghost.hide()
+		return
+	while _ghosts.size() < Feel.TRAIL_FADE.size():
+		var ghost := Sprite2D.new()
+		ghost.material = _sprite.material
+		ghost.region_enabled = true
+		add_child(ghost)
+		move_child(ghost, 0)             # 먼 것일수록 뒤에
+		_ghosts.append(ghost)
+	for i in _ghosts.size():
+		var ghost := _ghosts[i]
+		ghost.show()
+		ghost.texture = _sprite.texture
+		var cell := _sprite.texture.get_size() / Vector2(_sprite.hframes, _sprite.vframes)
+		var seen := Rect2(cell * TRAIL_PART.position, cell * TRAIL_PART.size)
+		ghost.region_rect = Rect2(Vector2(_sprite.frame_coords) * cell + seen.position, seen.size)
+		ghost.offset = _sprite.offset + seen.get_center() - cell / 2.0
+		ghost.transform = _sprite.transform
+		ghost.position.x -= Feel.TRAIL_STEP * (i + 1) * trail
+		ghost.modulate.a = Feel.TRAIL_FADE[i] * trail
 
 
 ## 소리를 고르는 자동차 종류

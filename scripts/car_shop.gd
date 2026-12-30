@@ -1,6 +1,8 @@
 extends "res://scripts/shop_room.gd"
 ## 자동차 상점: 카드를 누르면 자동차가 나와 보여 주고, 값을 누르면 산다. 산 자동차는 차고에 들어오고 바로 탄다.
 
+const ShowLight := preload("res://scripts/show_light.gd")
+const Iso := preload("res://scripts/iso.gd")
 const HOME := preload("res://assets/sprites/home.webp")
 const CARD := Vector2(342, 400)
 const HOME_AT := Vector2(400, 700)       # 차고 바닥 가운데
@@ -73,8 +75,8 @@ func _buy() -> void:
 	bubble.dismiss()
 	paid.emit(price, STAND - Vector2(0, 160))
 	_refresh()
-	await wait(1.1)
-	Sound.play("success")
+	await wait(0.9)
+	await _entrance()
 	Burst.fire(self, STAND - Vector2(0, 260), 40)
 	Sound.car(chosen, "start")
 	car.cheer()
@@ -101,6 +103,24 @@ func _buy() -> void:
 	leave.tween_property(car, "position", STAND, 0.5)
 	await leave.finished
 	busy = false
+
+
+## 새 자동차 등장: 조명이 켜지고, 웅크렸다가 한 바퀴 빙글 돌며 튀어 오른다
+func _entrance() -> void:
+	var light := ShowLight.new(STAND - Vector2(0, 150), 2.6)
+	add_child(light)
+	move_child(light, car.get_index())
+	car.crouch(1.0, 0.18)
+	await wait(0.2)
+	Sound.layer("fanfare")
+	car.launch()
+	for i in 8:
+		car.heading = Iso.toward((1 + i) % 8)
+		await wait(0.065)
+	car.heading = Iso.toward(Car.FRONT_RIGHT)
+	car.wobble(0.13)
+	sparks.spray("shine", STAND - Vector2(0, 170), 10, 240.0)
+	sparks.spray("star", STAND - Vector2(0, 200), 10, 120.0)
 
 
 func _refresh() -> void:

@@ -17,6 +17,7 @@ var _left := 0.0
 var _again := 0
 var _signals: Array[Node2D] = []
 var _time := 0.0
+var _before := 0.0
 
 
 func _build() -> void:
@@ -62,6 +63,7 @@ func _push() -> void:
 		say(preload("res://assets/sprites/signal_red.svg"), "초록불까지 기다려요!")
 		if _again < Data.SIGNAL_WAIT_LIMIT:      # 신호를 다시 기다린다
 			_again += 1
+			car.crouch(0.0)
 			light = "red"
 			_left = maxf(_left, Data.SIGNAL_WAIT_AGAIN)
 		return
@@ -72,7 +74,9 @@ func _drive() -> void:
 	driving = true
 	button.pulse = false
 	bubble.dismiss()
-	Sound.play("go")
+	Sound.layer("launch")
+	car.launch()
+	sparks.spray("dust", car.position - Vector2(150, 10), 7, 30.0, Vector2(-260, 0))
 	car.smile(0.9)
 	Sound.car(car.kind(), "drive")
 	var last := stop_index == Data.SIGNAL_COUNT - 1
@@ -89,12 +93,15 @@ func _drive() -> void:
 		finished = true
 		party()
 		return
+	car.wobble(0.1)
 	stop_index += 1
 	_wait_red()
 
 
 func _process(delta: float) -> void:
 	_time += delta
+	if driving and stop_index == Data.SIGNAL_COUNT - 1 and place >= finish - Feel.SLOW_AHEAD:
+		slow_motion()
 	if not driving and not finished and light != "green":
 		_left -= delta
 		if _left <= 0.0:
@@ -102,13 +109,15 @@ func _process(delta: float) -> void:
 				light = "yellow"
 				_left = Data.SIGNAL_YELLOW
 				Sound.play("beep")
+				car.crouch(1.0, 0.5)     # 곧 출발!
 			else:
 				light = "green"
 				Sound.play("go")
 				button.fill = Color("5cc94a")
 				button.pulse = true
 				say(preload("res://assets/sprites/signal_green.svg"), "초록불! 출발!")
-	velocity = 700.0 if driving else 0.0
+	velocity = maxf(0.0, place - _before) / maxf(delta, 0.001) if driving else 0.0      # 잔상과 흐림이 진짜 빠르기를 따른다
+	_before = place
 	friends[0].position.x = screen_x(place) - 50.0 + (sin(_time * 1.3) * 40.0 if driving else 0.0)
 	for i in _signals.size():
 		_signals[i].position = Vector2(screen_x(i * Data.SIGNAL_GAP + SIGNAL_AHEAD), 660)

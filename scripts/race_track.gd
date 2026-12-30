@@ -9,6 +9,7 @@ const PERIOD := 2400.0                   # 트랙 그림 한 장의 폭
 const Scenery := preload("res://scripts/scenery.gd")
 const Light := preload("res://data/light_data.gd")
 const BLUR := preload("res://scripts/speed_blur.gdshader")
+const HILLS_SEEN := 410.0
 const HILL_DRIFT := 0.25                 # 먼 언덕은 천천히 흐른다
 const HOME_X := 620.0                    # 화면에서 내 자동차 자리
 const LANES: Array[float] = [722.0, 846.0, 972.0]
@@ -19,6 +20,7 @@ var place := 0.0                         # 내 자동차가 달린 거리
 var velocity := 0.0
 var finish := 0.0                        # 결승선까지 거리
 var finished := false
+var slowed := -1.0                       # 느린 순간이 시작된 뒤 흐른 진짜 시간(초). 아직이면 음수
 var car := Car.new(true)
 var friends: Array[NpcCar] = []
 var button := PictureButton.new(preload("res://assets/sprites/icon_next.svg"), Vector2(1560, 690), Vector2(310, 310))
@@ -36,6 +38,8 @@ func _backdrop() -> void:
 	_blur.set_shader_parameter("streaks", preload("res://assets/sprites/track_blur.webp"))
 	for i in 4:                          # 넓은 폰 화면도 다 덮는다
 		_hills.append(_strip(HILLS, 80.0))
+		_hills[i].region_enabled = true  # 트랙 뒤에 가려지는 아래쪽은 그리지 않는다
+		_hills[i].region_rect = Rect2(0, 0, PERIOD, HILLS_SEEN)
 	for i in 4:
 		_tiles.append(_strip(TRACK, 0.0, _blur))
 	_marks.draw.connect(_draw_marks)
@@ -86,6 +90,7 @@ func screen_x(at: float) -> float:
 
 ## 트랙을 내 자동차 위치에 맞춘다. 자식의 _process가 끝에 부른다.
 func scroll() -> void:
+	_pace()
 	for i in _tiles.size():
 		_tiles[i].position.x = -fposmod(place, PERIOD) + (i - 1) * PERIOD
 		_hills[i].position.x = -fposmod(place * HILL_DRIFT, PERIOD) + (i - 1) * PERIOD
@@ -93,6 +98,7 @@ func scroll() -> void:
 	_marks.position.x = screen_x(finish)
 	_blur.set_shader_parameter("amount", blur_at(velocity))
 	car.speed = velocity
+	car.trail = trail_at(velocity)
 	if velocity > 30.0:
 		Sound.engine(car.kind(), clampf(velocity / 950.0, 0.0, 1.0))
 	queue_redraw()
@@ -103,12 +109,36 @@ static func blur_at(speed: float) -> float:
 	return Light.BLUR_MOST * smoothstep(Light.BLUR_FROM, Light.BLUR_FULL, speed)
 
 
+## 잔상의 세기. 빨리 달릴 때만 보인다
+static func trail_at(speed: float) -> float:
+	return smoothstep(Feel.TRAIL_FROM, Feel.TRAIL_FULL, speed)
+
+
+## 결승선에서 시간이 잠깐 느려진다. 진짜 시간 SLOW_TIME초 안에 부드럽게 돌아온다. 한 번만 한다
+func slow_motion() -> void:
+	if slowed < 0.0:
+		slowed = 0.0
+		Engine.time_scale = Feel.SLOW
+
+
+func _pace() -> void:
+	if slowed < 0.0 or slowed >= Feel.SLOW_TIME:
+		return
+	slowed += get_process_delta_time() / Engine.time_scale      # 느려진 시간을 진짜 시간으로 되돌려 잰다
+	Engine.time_scale = lerpf(Feel.SLOW, 1.0, smoothstep(Feel.SLOW_TIME * 0.4, Feel.SLOW_TIME, slowed))
+
+
+func _exit_tree() -> void:
+	Engine.time_scale = 1.0              # 느린 순간에 나가도 다른 화면은 제 빠르기다
+
+
 ## 모두 결승선을 지났다: 순위 없이 다 같이 축하한다
 func party() -> void:
 	button.hide()
 	bubble.dismiss()
 	velocity = 0.0
-	Sound.play("success")
+	Sound.layer("party")
+	sparks.spray("star", car.position - Vector2(0, 160), 12, 60.0)
 	Burst.fire(self, Vector2(HOME_X, 560), 40)
 	car.cheer()
 	for friend in friends:
@@ -129,8 +159,9 @@ func _strip(texture: Texture2D, top: float, blur: ShaderMaterial = null) -> Spri
 
 
 func _draw() -> void:
-	draw_rect(Rect2(-OVERSCAN, -OVERSCAN, World.SIZE.x + OVERSCAN * 2.0, OVERSCAN + 540.0), Color("9fdcfa"))
-	draw_rect(Rect2(-OVERSCAN, 540, World.SIZE.x + OVERSCAN * 2.0, OVERSCAN), Color("8fd654"))
+	# 화면 밖까지 넓게 칠하되, 하늘·언덕·트랙 그림에 가려지는 가운데는 비워 둔다
+	draw_rect(Rect2(-OVERSCAN, -OVERSCAN, World.SIZE.x + OVERSCAN * 2.0, OVERSCAN + Scenery.VIEW.position.y + 2.0), Color("9fdcfa"))
+	draw_rect(Rect2(-OVERSCAN, World.SIZE.y - 2.0, World.SIZE.x + OVERSCAN * 2.0, OVERSCAN), Color("8fd654"))
 
 
 func _draw_marks() -> void:

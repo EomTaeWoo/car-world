@@ -15,6 +15,8 @@ var silent := false
 
 var _time := 0.0
 var _press := 1.0
+var form := Vector2.ONE                  # 눌렸다 펴지는 모양. boing()이 움직인다
+var _even := 1.0
 var _shake: Tween
 
 
@@ -44,16 +46,24 @@ func _input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	_time += delta
 	var goal := _press * (1.0 + (sin(_time * 5.0) * 0.045 if pulse else 0.0))
-	scale = scale.lerp(Vector2(goal, goal), minf(1.0, delta * 18.0))
+	_even = lerpf(_even, goal, minf(1.0, delta * 18.0))
+	scale = form * _even
 	queue_redraw()
+
+
+## 맞혔을 때: 말랑하게 눌렸다 늘어났다 돌아온다
+func boing(how_much := 0.2) -> void:
+	var tween := create_tween()
+	for step: Array in [[how_much, 0.09], [-how_much * 0.6, 0.12], [how_much * 0.25, 0.1], [0.0, 0.1]]:
+		tween.tween_property(self, "form", Vector2(1.0 + step[0], 1.0 - step[0]), step[1]).set_trans(Tween.TRANS_SINE)
 
 
 func shake() -> void:
 	if _shake:
 		_shake.kill()
 	_shake = create_tween()
-	for angle: float in [0.09, -0.09, 0.05, 0.0]:
-		_shake.tween_property(self, "rotation", angle, 0.09).set_trans(Tween.TRANS_SINE)
+	for angle: float in [0.07, -0.07, 0.035, 0.0]:
+		_shake.tween_property(self, "rotation", angle, 0.11).set_trans(Tween.TRANS_SINE)
 
 
 func _draw() -> void:

@@ -45,6 +45,7 @@ func open(id: String) -> void:
 
 
 func choose(id: String) -> void:
+	var new: bool = kind == "sticker" and id != "none" and car.shown().sticker != id
 	if GameState.owns_item(kind, id):
 		GameState.dress(kind, id)
 		_stop_trying()
@@ -55,7 +56,17 @@ func choose(id: String) -> void:
 		offer(Cars.item(kind, id).price)
 		say(COIN, "마음에 들어요?")
 		_refresh()
+	if new:
+		_stick()
 	car.cheer()
+
+
+## 스티커를 척 붙인 자리가 반짝인다
+func _stick() -> void:
+	var at := car.position + car.slap_sticker() * car.scale
+	Sound.layer("stick")
+	car.wobble(0.1)
+	sparks.spray("shine", at, 6, 60.0)
 
 
 func _stop_trying() -> void:
@@ -74,7 +85,11 @@ func _buy() -> void:
 	_stop_trying()
 	say(preload("res://assets/sprites/heart.svg"), "정말 멋져요!")
 	await wait(0.8)
-	Sound.play("success")
+	Sound.layer("fanfare")
+	car.launch()
+	if kind == "sticker":
+		_stick()
+	sparks.spray("shine", STAND - Vector2(0, 150), 10, 220.0)
 	Burst.fire(self, STAND - Vector2(0, 260), 36)
 	car.cheer()
 
