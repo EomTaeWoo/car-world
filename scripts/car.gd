@@ -5,6 +5,7 @@ extends Node2D
 ## 종류·색·스티커·바퀴는 지금 타는 자동차를 따른다. `look`을 주면 그 모습으로 보인다(상점, 차고).
 ## `speed`가 0보다 크면 바퀴가 돌고 통통 튄다.
 
+const Glow := preload("res://scripts/glow.gd")
 const World := preload("res://data/world_data.gd")
 const Cars := preload("res://data/car_data.gd")
 const Decor := preload("res://scripts/car_decor.gd")
@@ -114,7 +115,7 @@ func _draw() -> void:
 	var width := 175.0 if big else 58.0
 	for ring in 4:
 		draw_set_transform(Vector2(0, -8 if big else -4), 0.0, Vector2(1.0, 0.5))
-		draw_circle(Vector2.ZERO, width * (1.0 - ring * 0.12) * fade, Color(0.25, 0.2, 0.1, 0.09))
+		Glow.dot(self, Vector2.ZERO, width * (1.0 - ring * 0.12) * fade, Color(0.25, 0.2, 0.1, 0.09))
 	draw_set_transform(Vector2.ZERO)
 	_motion.draw(self, position, heading.normalized(), scale.x)
 	if mood() == "sleepy":

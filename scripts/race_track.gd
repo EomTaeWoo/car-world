@@ -7,6 +7,8 @@ const HILLS := preload("res://assets/sprites/track_hills.webp")
 const GATE := preload("res://assets/sprites/gate.webp")
 const PERIOD := 2400.0                   # 트랙 그림 한 장의 폭
 const Scenery := preload("res://scripts/scenery.gd")
+const Light := preload("res://data/light_data.gd")
+const BLUR := preload("res://scripts/speed_blur.gdshader")
 const HILL_DRIFT := 0.25                 # 먼 언덕은 천천히 흐른다
 const HOME_X := 620.0                    # 화면에서 내 자동차 자리
 const LANES: Array[float] = [722.0, 846.0, 972.0]
@@ -23,16 +25,19 @@ var button := PictureButton.new(preload("res://assets/sprites/icon_next.svg"), V
 
 var _tiles: Array[Sprite2D] = []
 var _hills: Array[Sprite2D] = []
+var _blur := ShaderMaterial.new()        # 달리는 동안 트랙만 옆으로 흐리다. 자동차와 천천히 흐르는 먼 언덕은 또렷하다
 var _gate := Sprite2D.new()
 var _marks := Node2D.new()               # 도로 위 결승선 무늬
 
 
 func _backdrop() -> void:
 	add_child(Scenery.new("race", false))
+	_blur.shader = BLUR
+	_blur.set_shader_parameter("streaks", preload("res://assets/sprites/track_blur.webp"))
 	for i in 4:                          # 넓은 폰 화면도 다 덮는다
 		_hills.append(_strip(HILLS, 80.0))
 	for i in 4:
-		_tiles.append(_strip(TRACK, 0.0))
+		_tiles.append(_strip(TRACK, 0.0, _blur))
 	_marks.draw.connect(_draw_marks)
 	add_child(_marks)
 	_gate.texture = GATE
@@ -86,10 +91,16 @@ func scroll() -> void:
 		_hills[i].position.x = -fposmod(place * HILL_DRIFT, PERIOD) + (i - 1) * PERIOD
 	_gate.position = Vector2(screen_x(finish), 652)
 	_marks.position.x = screen_x(finish)
+	_blur.set_shader_parameter("amount", blur_at(velocity))
 	car.speed = velocity
 	if velocity > 30.0:
 		Sound.engine(car.kind(), clampf(velocity / 950.0, 0.0, 1.0))
 	queue_redraw()
+
+
+## 빠를수록 배경이 흐려지는 정도. 느리거나 서 있으면 0
+static func blur_at(speed: float) -> float:
+	return Light.BLUR_MOST * smoothstep(Light.BLUR_FROM, Light.BLUR_FULL, speed)
 
 
 ## 모두 결승선을 지났다: 순위 없이 다 같이 축하한다
@@ -107,8 +118,9 @@ func party() -> void:
 	complete()
 
 
-func _strip(texture: Texture2D, top: float) -> Sprite2D:
+func _strip(texture: Texture2D, top: float, blur: ShaderMaterial = null) -> Sprite2D:
 	var s := Sprite2D.new()
+	s.material = blur
 	s.texture = texture
 	s.centered = false
 	s.position.y = top

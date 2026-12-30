@@ -21,11 +21,9 @@ const SEASONS := {
 	"winter": {"drift": ["snow", 20, ["ffffff"]], "map": ["snow", 18, ["ffffff"]]},
 }
 ## 불빛: [장면 타일 i, j, 바닥에서의 높이(px), 반지름, 색]. 타일은 scripts/iso.gd의 "lane"·"village"와 같다
-## 산책길: 낮(false)에는 조용하고, 밤(true)에는 집마다 창문이 환하다
-const LANE_LIGHTS := {
-	false: [],
-	true: [[-4, -3, 70, 190, "ffdc8070"], [-5, 5, 70, 190, "ffdc8070"], [5, -5, 70, 190, "ffdc8070"]],
-}
+## 산책길에서 불을 켠 집 앞 땅에 떨어지는 빛. 창문과 벽등의 번짐은 data/light_data.gd의 HOUSE_LIGHTS
+const LANE_LIGHTS := [[-2.2, -2.6, 0, 230, "ffcf7060"], [-3.2, 4.4, 0, 210, "ffcf7060"], [4.4, -3.2, 0, 210, "ffcf7060"]]
+## 마을 건물의 번짐. 건물 그림에 붙어서 앞뒤 순서를 함께 따른다(scripts/glow.gd)
 const LIGHTS := {
 	"garage": [[0.6, 1.6, 60, 200, "ffb05060"], [-1.6, -0.6, 330, 120, "ffe0a050"]],
 	"racing": [[-2.0, -1.0, 90, 120, "ffd58070"]],

@@ -14,7 +14,8 @@
 | ![정비소마을](docs/images/garage.webp) | ![타이어 끼우기](docs/images/tire.webp) |
 | ![달리기](docs/images/run.webp) | ![자동차 상점](docs/images/shop.webp) |
 | ![자동차극장](docs/images/cinema.webp) | ![숫자 세기](docs/images/count.webp) |
-| ![산책길](docs/images/street.webp) | ![업적 카드](docs/images/cards.webp) |
+| ![산책길](docs/images/street.webp) | ![밤 산책길](docs/images/night.webp) |
+| ![비 온 뒤 웅덩이](docs/images/rain.webp) | ![업적 카드](docs/images/cards.webp) |
 
 ## 아이가 혼자 해도 괜찮게
 
@@ -47,6 +48,8 @@
 - 살아 있는 배경: 흐르는 구름, 나는 새, 밀려오는 물결, 깜박이는 불빛. 계절에 따라 꽃잎, 초록 잎, 단풍, 눈이 날립니다. 자동차는 출발하고 멈출 때 출렁이고 먼지를 일으킵니다
 - 자동차 표정: 기쁨, 놀람, 졸림. 20초 동안 가만히 두면 졸다가 화면을 누르면 깜짝 깹니다
 - 부모님 설정: 음악과 음성을 따로 끄고, 기록을 지우고 처음부터 다시 할 수 있습니다
+- 마을마다 다른 시간: 정비소마을은 노을, 레이싱마을은 한낮, 튜닝마을은 해질녘, 자동차극장은 밤, 공부마을은 아침입니다. 창문과 가로등이 켜지고, 밤길에서는 자동차가 전조등을 켭니다
+- 가끔 비가 잠깐 내리고, 그치면 웅덩이에 자동차와 불빛이 비칩니다. 겨울에는 눈이 옵니다
 - 비스듬히 내려다보는 세상: 월드맵, 마을, 산책길, 차고가 같은 아이소메트릭 시점입니다. 자동차는 여덟 방향으로 돌고, 앞에 있는 것이 뒤에 있는 것을 가립니다
 - 바다 위 섬 월드맵: 정비소마을 → 레이싱마을 → 튜닝마을 → 자동차극장 → 공부마을
 - 열린 마을을 누르면 자동차가 길을 따라 달려가 마을로 들어갑니다. 잠긴 마을은 흔들리며 그림 말풍선으로 안내합니다
@@ -109,7 +112,7 @@ python3 -m http.server 8000 -d build/web         # http://localhost:8000 에서 
 실제 터치와 키 입력으로 끝까지 플레이해 보고 PASS/FAIL을 출력합니다. 하나라도 틀리면 종료 코드가 1입니다.
 
 ```sh
-for n in 0 1 2 3 4 5 6 8 9 10; do
+for n in 0 1 2 3 4 5 6 8 9 10 11; do
   godot --headless --fixed-fps 60 --path . res://tests/stage${n}_flow.tscn
 done
 godot --headless --path . res://tests/stage7_balance.tscn
@@ -128,6 +131,7 @@ godot --headless --path . res://tests/stage7_balance.tscn
 | `stage8_flow` | 자동차마다 다른 소리와 목소리, 움직이는 배경, 폭죽, 그리는 양의 상한 |
 | `stage9_flow` | 산책길, 하루 일과, 마을 사건, 업적 카드, 마당 꾸미기, 감정이 다른 목소리, 저장 |
 | `stage10_flow` | 아이소메트릭 좌표 변환, 여덟 방향 자동차, 앞뒤 가림 순서, 누른 자리로 정확히 가기 |
+| `stage11_flow` | 마을마다 다른 빛, 불빛과 전조등, 꽃밭, 비와 웅덩이 반사, 달리기의 모션 블러, 어둡거나 번쩍이지 않기 |
 
 `OUT_DIR=<폴더>`를 주고 화면이 있는 상태(`xvfb-run -a godot --rendering-driver opengl3 …`)로 돌리면 화면도 저장합니다.
 
@@ -150,6 +154,9 @@ godot --headless --path . res://tests/stage7_balance.tscn
 모든 그림은 같은 카메라(내려다보는 각도 30°, 바닥 타일 2:1 마름모)로 찍습니다. 화면 좌표와 타일을 오가는 계산은 `scripts/iso.gd`, 앞뒤 순서는 `scripts/iso_stage.gd`가 맡습니다.
 마을 자리와 길, 타일 크기는 `data/map_layout.json`, 소품의 크기는 `data/prop_shapes.json` 하나를 게임과 렌더러가 함께 씁니다. 바꾸면 `map`, `street:<마을>`, `lane:<마을>`이나 `street_props`를 다시 만듭니다.
 자동차는 앞모습(`<이름>_big`)과 나머지 방향(`<이름>_dir`)을 따로 만들고, 왼쪽 방향은 오른쪽 그림을 뒤집어 씁니다.
+
+자동차의 차체는 회색(`PAINT_GREY`)으로 그리고 `scripts/car_paint.gdshader`가 색을 입힙니다. 둘 중 하나를 바꾸면 다른 하나도 맞춰야 합니다.
+빛과 날씨의 수치는 `data/light_data.gd`, 용어별 설명은 [아트 가이드](docs/03-art-and-graphics-guide.md)에 있습니다.
 
 ```sh
 pip install bpy==5.2.6 pillow                 # Python 3.13

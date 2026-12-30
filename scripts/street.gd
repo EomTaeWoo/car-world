@@ -42,6 +42,7 @@ var bubble := PictureBubble.new()
 var things := {}                         # 작은 일 번호 → 아직 남은 Thing들
 var done := {}                           # 작은 일 번호 → 한 개수
 var story: Story
+var scenery: Scenery
 
 var _drive: Tween
 var _touched := Vector2.ZERO
@@ -55,10 +56,12 @@ func _init(id := "garage") -> void:
 
 
 func _ready() -> void:
-	add_child(Scenery.new(village, true, "lane"))
+	scenery = Scenery.new(village, true, "lane")
+	add_child(scenery)
 	Village._add_touch(self, Rect2(-320, 170, 2560, 1090), _go_to_touch)
 	add_child(stage)
-	Scenery.furnish(stage, village, "lane")
+	scenery.furnish(stage)
+	add_child(scenery.air)
 	_lay_paths()
 	var out: Array = Data.FRIENDS.duplicate()
 	if village not in GameState.stories:
@@ -122,6 +125,8 @@ func _lay_paths() -> void:
 		block(Vector2(spot[0], spot[1]))
 	for p: Array in Data.TREES.lane + Data.PROPS.lane[village]:
 		block(p[1])
+	for lamp: Vector2 in Scenery.Light.LAMPS.lane:
+		block(lamp)
 	block(Data.GUIDE_AT)
 
 

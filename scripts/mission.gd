@@ -10,6 +10,7 @@ const Car := preload("res://scripts/car.gd")
 const NpcCar := preload("res://scripts/npc_car.gd")
 const PictureBubble := preload("res://scripts/picture_bubble.gd")
 const PictureButton := preload("res://scripts/picture_button.gd")
+const Rays := preload("res://scripts/sun_rays.gd")
 const Burst := preload("res://scripts/burst.gd")
 const FLOOR := 860.0                     # 자동차가 서는 바닥 가운데
 
@@ -33,6 +34,7 @@ func _backdrop() -> void:
 	room.texture = preload("res://assets/sprites/room.webp")
 	room.position = World.SIZE / 2.0
 	add_child(room)
+	add_child(Rays.new([[Vector2(480, 330), Vector2(830, 960), 60.0, 190.0], [Vector2(1440, 330), Vector2(1090, 960), 60.0, 190.0]]))      # 창문에서 바닥으로 드는 햇살
 
 
 ## 자식이 채운다: 안내자보다 뒤에 놓일 것들
