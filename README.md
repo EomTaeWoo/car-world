@@ -15,7 +15,8 @@
 | ![달리기](docs/images/run.webp) | ![자동차 상점](docs/images/shop.webp) |
 | ![자동차극장](docs/images/cinema.webp) | ![숫자 세기](docs/images/count.webp) |
 | ![산책길](docs/images/street.webp) | ![밤 산책길](docs/images/night.webp) |
-| ![비 온 뒤 웅덩이](docs/images/rain.webp) | ![업적 카드](docs/images/cards.webp) |
+| ![눈길의 바퀴 자국](docs/images/snow.webp) | ![가을 공부마을](docs/images/autumn.webp) |
+| ![비 오는 날](docs/images/rain.webp) | ![업적 카드](docs/images/cards.webp) |
 
 ## 아이가 혼자 해도 괜찮게
 
@@ -165,6 +166,7 @@ godot --headless --path . res://tests/stage7_balance.tscn
 pip install bpy==5.2.6 pillow                 # Python 3.13
 python tools/art/build_3d.py villages --preview --out /tmp/preview   # 빠른 미리 보기
 python tools/art/build_3d.py all              # assets/sprites에 저장
+python3 tools/art/trims.py                   # 빈 둘레를 다시 잰다 (그림을 바꾸면 꼭)
 ```
 
 ## 소리 만들기

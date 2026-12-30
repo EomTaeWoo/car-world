@@ -90,6 +90,20 @@ func pictures() -> void:
 					shine += 1
 		if shine < 12:
 			dull.append("%s %d" % [kind, shine])
+	var cut: Array[String] = []
+	for name: String in Scenery.TRIMS.data:
+		var im: Image = load("res://assets/sprites/%s.webp" % name).get_image()
+		if im.is_compressed():
+			im.decompress()
+		var boxes: Array = Scenery.TRIMS.data[name]
+		var wide := im.get_width() / boxes.size()
+		for i in boxes.size():
+			var used := Rect2i(boxes[i][0], boxes[i][1], boxes[i][2], boxes[i][3])
+			for y in range(0, im.get_height(), 5):
+				for x in range(i * wide, (i + 1) * wide, 5):
+					if not used.has_point(Vector2i(x, y)) and im.get_pixel(x, y).a > 0.05 and not cut.has(name):
+						cut.append(name)
+	check(cut.is_empty() and Scenery.TRIMS.data.size() >= 30, "비어 있는 둘레만 잘라 그리고 그림은 잘리지 않는다 %s" % str(cut))
 	check(missing.is_empty(), "자동차 7종의 방향·표정 그림이 모두 있다 %s" % str(missing))
 	check(dull.is_empty(), "차체마다 플라스틱의 흰 광택이 있다 %s" % str(dull))
 
@@ -154,8 +168,7 @@ func winter() -> void:
 	Scenery.pretend = "winter"
 	await go_lane("tuning")
 	var s: Node2D = main.screen
-	var m := s.scenery._street.material as ShaderMaterial
-	check(m != null and m.get_shader_parameter("season") == 1 and s.scenery.meadow.multimesh.instance_count <= Light.MEADOW_WINTER, "겨울에는 땅에 눈이 덮이고 꽃 대신 풀만 보인다")
+	check(s.scenery._street.texture is ViewportTexture and Scenery.dressing() == 1 and s.scenery.meadow.multimesh.instance_count <= Light.MEADOW_WINTER, "겨울에는 땅에 눈이 덮이고 꽃 대신 풀만 보인다")
 	s.drive(Iso.to_screen(Vector2(-5, 0)))
 	await wait(1.4)
 	check(s.scenery.tracks.snowy and s.scenery.tracks.count() > 10, "눈 위에 푸르스름한 바퀴 자국이 남는다(%d개)" % s.scenery.tracks.count())
@@ -204,7 +217,7 @@ func seasons() -> void:
 	await wait(1.4)
 	var guarded := false
 	for one in main.screen.stage.get_children():
-		if one.get_child_count() > 0 and one.get_child(0) is Sprite2D and one.get_child(0).texture.resource_path.contains("village_study"):
-			guarded = one.get_child(0).material.get_shader_parameter("leaf") == 0.0
+		if one.get_child_count() > 0 and one.get_child(0) is Sprite2D and one.get_child(0).texture is ViewportTexture:
+			guarded = one.get_child(0).get_child(0).get_child(0).material.get_shader_parameter("leaf") == 0.0
 	check(guarded, "공부마을의 대표색 초록은 계절에 바뀌지 않는다")
 	await shot("autumn")

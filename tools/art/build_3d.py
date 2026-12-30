@@ -1205,6 +1205,12 @@ VILLAGE_VIEW = 6.9             # 마을 그림의 폭(단위). 게임은 scripts
 VILLAGE_UP = .8                # 그림 가운데의 높이
 
 
+def unveil(im, least=12):
+    """그림자 받이가 빈 곳에 남기는 옅은 막을 걷어 낸다. 그래야 빈 둘레를 잘라 낼 수 있다(tools/art/trims.py)"""
+    im.putalpha(im.getchannel("A").point(lambda v: max(0, round((v - least) * 255 / (255 - least)))))
+    return im
+
+
 def do_villages(only=None):
     """마을 건물 묶음: 두꺼운 마름모 판 위에 올린 모형. 월드맵과 마을 화면이 함께 쓴다"""
     for vid in [only] if only else IDS:
@@ -1223,7 +1229,7 @@ def do_villages(only=None):
         for x, y, z in ((0, 1.95, .8), (-1.95, .1, .62) if turn > 0 else (1.95, .1, .62), (0, -1.98, .5)):      # 판 모서리의 나무와 꽃
             if vid != "cinema" or y < 0:
                 (tree if z > .55 else bush)(g, (x * 1.32, y * 1.32, .12), z, "4FAE3F", b if b != "FFFFFF" else "FF8FC0")
-        save(render((1380, 1200), True), f"village_{vid}")
+        save(unveil(render((1380, 1200), True)), f"village_{vid}")
 
 
 PLAZA = {"garage": ("FFE9C9", "FBDDB0"), "racing": ("8FD155", "84C74A"), "tuning": ("F0E2FF", "E4D0FB"), "cinema": ("6B6FA8", "61659C"), "study": ("A5DE66", "98D458")}

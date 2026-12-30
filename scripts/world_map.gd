@@ -26,7 +26,8 @@ func _ready() -> void:
 	island.texture = preload("res://assets/sprites/map.webp")
 	island.position = World.SIZE / 2.0
 	add_child(island)
-	Scenery.dress(island, 0.7)
+	Scenery.dress_once(island, 0.7)
+	island.material = Scenery.solid()
 	add_child(Tracks.new(self, "map", Scenery.season() == "winter", Car.MAP_UNIT))
 	for v in World.VILLAGES:
 		var icon := VillageIcon.new()

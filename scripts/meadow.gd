@@ -37,7 +37,7 @@ static func flowers(place: String, view: String, snowy := false) -> MultiMeshIns
 ## 풀이 나는 타일인가(길, 집터, 마을 건물 자리는 아니다)
 static func is_grass(at: Vector2, view: String) -> bool:
 	if view == "lane":
-		if minf(absf(at.x), absf(at.y)) < 2.0:
+		if minf(absf(at.x), absf(at.y)) < 2.0 or at.x + at.y <= -12.0:      # 길과, 맨 뒤의 언덕
 			return false
 		for s: Array in Iso.LAYOUT.data.scene.lane.solid:
 			if at == Vector2(s[0], s[1]):
