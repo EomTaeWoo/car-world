@@ -241,14 +241,16 @@ func _fit() -> void:
 func _reward(mission: Node2D, id: String) -> void:
 	var reward := GameState.clear_mission(village_id, id)
 	hud.expect(reward.coins, reward.stickers)
-	Sound.play("success")
+	Sound.layer("party")
 	Sound.speak("참 잘했어요!")
 	var center := screen.position + World.SIZE / 2.0 + Vector2(0, -60)
 	for at: Vector2 in [Vector2(0, 0), Vector2(-520, 120), Vector2(520, 120)]:
 		Burst.fire($HUD, center + at, 30)
-	var more := create_tween()           # 이어서 두 번 더 터진다
-	for at: Vector2 in [Vector2(-640, -120), Vector2(640, -120)]:
-		more.tween_interval(0.55)
+	var more := create_tween()           # 친구들이 함께 외치고 세 번 더 터진다
+	more.tween_interval(0.35)
+	more.tween_callback(Sound.crowd.bind(["다 같이 만세!", "우리가 해냈다!", "정말 최고야!"]))
+	for at: Vector2 in [Vector2(-640, -120), Vector2(640, -120), Vector2(0, -220)]:
+		more.tween_interval(0.4)
 		more.tween_callback(Burst.fire.bind($HUD, center + at, 26, 760.0))
 	more.tween_interval(0.5)
 	more.tween_callback(Sound.chat.bind("me"))
@@ -273,7 +275,7 @@ func _pay(amount: int, at: Vector2) -> void:
 	var pay := create_tween()
 	for i in mini(amount, 10):
 		pay.tween_callback(func() -> void:
-			Flyer.send($HUD, COIN, hud.coin_target(), at + screen.position, 0.42, 0.55).landed.connect(Sound.play.bind("coin")))
+			Flyer.send($HUD, COIN, hud.coin_target(), at + screen.position, 0.42, 0.55).landed.connect(Sound.coin))
 		pay.tween_interval(0.07)
 
 

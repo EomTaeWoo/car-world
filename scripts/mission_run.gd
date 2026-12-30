@@ -32,12 +32,15 @@ func _start() -> void:
 	await wait(0.9)
 	for n: String in ["3", "2", "1"]:
 		_count = n
+		car.crouch({"3": 0.4, "2": 0.7, "1": 1.0}[n])      # 셀수록 더 웅크린다
 		Sound.speak({"3": "셋", "2": "둘", "1": "하나"}[n])
 		Sound.play("beep")
 		await wait(0.65)
 	_count = "출발!"
 	Sound.speak(_count)
-	Sound.play("go")
+	Sound.layer("launch")
+	car.launch()
+	sparks.spray("dust", car.position - Vector2(150, 10), 7, 30.0, Vector2(-260, 0))
 	started = true
 	button.pulse = true
 	await wait(0.8)
@@ -67,6 +70,9 @@ func _process(delta: float) -> void:
 			if _idle > Data.RUN_REMIND and not bubble.visible:
 				say(preload("res://assets/sprites/icon_press.svg"), "톡톡 눌러 봐요!")
 		place += velocity * delta
+		if not finished and place >= finish - Feel.SLOW_AHEAD:
+			velocity = maxf(velocity, 620.0)     # 느리게 들어와도 결승선을 다 지나간다
+			slow_motion()
 		if not finished and place >= finish:
 			_cross()
 	for i in friends.size():
@@ -85,8 +91,8 @@ func _process(delta: float) -> void:
 
 func _cross() -> void:
 	finished = true
-	velocity = maxf(velocity, 620.0)     # 느리게 들어와도 결승선을 다 지나간다
-	Sound.play("arrive")
+	Sound.layer("cross")
+	sparks.spray("star", Vector2(HOME_X + 60.0, 560), 14, 80.0)
 	Burst.fire(self, Vector2(HOME_X + 60.0, 420), 30)
 	await wait(1.5)
 	party()

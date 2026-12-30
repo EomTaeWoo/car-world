@@ -81,10 +81,17 @@ func _process(delta: float) -> void:
 		_pour -= delta
 		if _pour <= 0.0:
 			_pour = 0.17
-			Sound.play("pour")
+			Sound.play("pour", lerpf(0.85, 1.35, level))      # 찰수록 소리가 높아진다
+			if randf() < 0.6:
+				Sound.play("bubble", randf_range(0.8, 1.3), -6.0)
+			sparks.spray("soap", _car.position + Vector2(-262, -140), 2, 24.0)
 		if level >= 1.0:
 			_holding = false
 			_full()
+	if _ready_to_fill and is_instance_valid(_car):      # 배가 불러 오며 기분 좋게 꿀렁인다
+		_car.form = level * 0.05 + (sin(_time * 16.0) * 0.022 if _holding else 0.0)
+		if _holding:
+			_car.sway = 0.5
 	_paper.queue_redraw()
 
 
@@ -92,8 +99,12 @@ func _full() -> void:
 	_ready_to_fill = false
 	bubble.dismiss()
 	level = 1.0
-	Sound.play("fit")
+	Sound.layer("full")
 	Sound.car("basic", "start")
+	_car.launch()
+	sparks.spray("soap", _car.position + Vector2(-230, -150), 14, 70.0)
+	sparks.spray("star", _car.position + Vector2(0, -230), 9, 90.0)
+	sparks.spray("shine", GAUGE.get_center(), 9, 380.0)
 	_car.cheer()
 	Burst.fire(self, _car.position + Vector2(0, -300), 18, 650.0)
 	await wait(1.0)
@@ -129,6 +140,13 @@ func _draw_paper() -> void:
 	if level > 0.0:
 		_bar(Rect2(GAUGE.position, Vector2(maxf(GAUGE.size.y, GAUGE.size.x * level), GAUGE.size.y)),
 			Color("5cc94a") if level >= Data.FUEL_GREEN else Color("ff9f45"))
+	var full := GAUGE.size.x * level
+	for i in 9:                          # 차오른 기름 속에서 거품이 올라온다
+		var t := fmod(_time * (0.5 + 0.07 * (i % 4)) + i * 0.37, 1.0)
+		var x := 34.0 + fmod(i * 97.0, GAUGE.size.x - 68.0)
+		if x < full - 20.0:
+			var r := (9.0 + i % 3 * 4.0) * sin(t * PI)
+			_paper.draw_texture_rect_region(Sparks.SHEET, Rect2(GAUGE.position + Vector2(x - r, lerpf(GAUGE.size.y - 14.0, 14.0, t) - r), Vector2(r, r) * 2.0), Sparks.cell(3))
 	var star := preload("res://assets/sprites/star.svg")
 	_paper.draw_texture_rect(star, Rect2(green.get_center() - Vector2(52, 56), Vector2(104, 104)), false)
 

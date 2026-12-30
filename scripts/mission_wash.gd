@@ -86,12 +86,17 @@ func _scrub(at: Vector2, amount: float) -> void:
 			touched = true
 			if dirt[i] > 0.0:
 				dirt[i] = maxf(0.0, dirt[i] - amount)
-				if dirt[i] == 0.0:
-					Sound.play("coin")
+				if dirt[i] == 0.0:       # 닦인 자리가 반짝 빛난다
+					Sound.layer("clean")
+					sparks.spray("shine", STOP + DIRT[i], 4, 46.0)
+					_car.wobble(0.05)
 	_moved += amount
 	if touched and _moved > 0.12:
 		_moved = 0.0
-		Sound.play("bubble")
+		Sound.play("bubble", randf_range(0.85, 1.25))
+		_car.sway = 1.0                  # 간질간질 기분 좋게 흔들린다
+		sparks.spray("drop", at, 2, 40.0)
+		sparks.spray("soap", at, 1, 50.0)
 		for i in 3:
 			if _foam.size() < 160:
 				_foam.append({"at": at + Vector2(randf_range(-60, 60), randf_range(-45, 45)), "r": randf_range(14, 36), "born": _time})
@@ -105,10 +110,16 @@ func _finish() -> void:
 	rinsing = true
 	_sponge.hide()
 	bubble.dismiss()
-	Sound.play("pour")
-	await wait(Data.WASH_RINSE)
+	Sound.layer("rinse")
+	_car.sway = 1.0
+	for i in 5:                          # 물이 차체에 튀고 거품이 떠내려간다
+		sparks.spray("drop", STOP + Vector2(randf_range(-190, 190), -300), 6, 120.0)
+		await wait(Data.WASH_RINSE / 5.0)
 	rinsing = false
 	_foam.clear()
+	Sound.layer("clean")
+	sparks.spray("shine", STOP + Vector2(0, -190), 12, 230.0)
+	_car.launch()
 	_car.cheer()
 	Burst.fire(self, STOP + Vector2(0, -400), 24, 700.0)
 	await wait(0.8)
@@ -137,8 +148,11 @@ func _draw_paper() -> void:
 		var grow := minf(1.0, (_time - f.born) * 6.0)
 		var slide: float = _rinse * 260.0
 		var fade := 1.0 - _rinse
-		_paper.draw_circle(f.at + Vector2(0, slide), f.r * grow, Color(0.93, 0.98, 1.0, 0.92 * fade), true, -1.0, true)
-		_paper.draw_circle(f.at + Vector2(-f.r * 0.3, slide - f.r * 0.3), f.r * 0.25 * grow, Color(1, 1, 1, fade), true, -1.0, true)
+		var r: float = f.r * grow * 1.2
+		_paper.draw_texture_rect_region(Sparks.SHEET, Rect2(f.at + Vector2(-r, slide - r), Vector2(r, r) * 2.0), Sparks.cell(6), Color(0.93, 0.98, 1.0, 0.85 * fade))
+	for f in _foam:                      # 하얀 거품 위에 무지갯빛 테두리
+		var r: float = f.r * minf(1.0, (_time - f.born) * 6.0) * 1.2
+		_paper.draw_texture_rect_region(Sparks.SHEET, Rect2(f.at + Vector2(-r, _rinse * 260.0 - r), Vector2(r, r) * 2.0), Sparks.cell(3), Color(1, 1, 1, 1.0 - _rinse))
 	if rinsing:
 		for i in 46:
 			var x := STOP.x - 400.0 + fmod(i * 137.0, 800.0)

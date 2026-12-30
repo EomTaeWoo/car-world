@@ -83,9 +83,8 @@ func choose(b: PictureButton) -> void:
 	if busy:
 		return
 	if b.get_meta("value") != target:
-		Sound.play("wrong")
+		Sound.play("boing")              # 벌칙 느낌이 없게 부드러운 소리와 흔들림만
 		b.shake()
-		guide.surprise()
 		misses += 1
 		if misses >= Data.QUIZ_HELP:
 			for c in choices:
@@ -93,7 +92,9 @@ func choose(b: PictureButton) -> void:
 		_wrong()
 		return
 	busy = true
-	Sound.play("fit")
+	Sound.layer("right")
+	b.boing()
+	sparks.spray("star", b.position + b.size / 2.0, 12, 70.0)
 	await _right(b)
 	Burst.fire(self, BOARD.get_center(), 26, 800.0)
 	Sound.play("yum")
@@ -146,9 +147,12 @@ func put(picture: Texture2D, at: Vector2, wide: float) -> Sprite2D:
 
 ## 고른 그림이 점선 자리로 날아간다
 func fly_to_slot(b: PictureButton) -> void:
+	await wait(0.18)                     # 카드가 말랑하게 눌리는 것을 보여 주고
 	var s := put(b.picture, b.position + b.size / 2.0, CARD.x - 56.0)
 	b.modulate.a = 0.0
 	var go := create_tween().set_parallel()
 	go.tween_property(s, "position", SLOT, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
 	go.tween_property(s, "scale", Vector2.ONE * PICTURE * 0.82 / s.texture.get_width(), 0.5)
 	await go.finished
+	Juice.squash(s, 0.2)
+	sparks.spray("shine", SLOT, 7, 130.0)

@@ -5,6 +5,7 @@ signal back_pressed
 signal cards_opened                      # 업적 카드를 본다
 signal parents_opened                    # 톱니바퀴를 꾹 눌렀다
 
+const Juice := preload("res://scripts/juice.gd")
 const World := preload("res://data/world_data.gd")
 const BigButton := preload("res://scripts/big_button.gd")
 const SOUND_ON := preload("res://assets/sprites/icon_sound_on.svg")
@@ -97,7 +98,10 @@ func landed(sticker: bool) -> void:
 		_stickers_flying -= 1
 	else:
 		_coins_flying -= 1
-	Sound.play("coin")
+	Sound.coin()
+	var icon: Control = $Stickers/Icon if sticker else $Coins/Icon      # 받은 쪽이 말랑하게 튄다
+	icon.pivot_offset = icon.size / 2.0
+	Juice.squash(icon, 0.2, 0.3)
 	_refresh()
 
 

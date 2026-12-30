@@ -12,6 +12,9 @@ const PictureBubble := preload("res://scripts/picture_bubble.gd")
 const PictureButton := preload("res://scripts/picture_button.gd")
 const Rays := preload("res://scripts/sun_rays.gd")
 const Burst := preload("res://scripts/burst.gd")
+const Juice := preload("res://scripts/juice.gd")
+const Sparks := preload("res://scripts/sparks.gd")
+const Feel := preload("res://data/juice_data.gd")
 const FLOOR := 860.0                     # 자동차가 서는 바닥 가운데
 
 var done := false
@@ -19,12 +22,14 @@ var say_at := Vector2(1600, 740)         # 말풍선 꼬리 자리와 몸통을 
 var say_lean := -230.0
 var guide := NpcCar.new("guide", Vector2(1690, 975), 0.72)
 var bubble := PictureBubble.new()
+var sparks := Sparks.new()               # 이 화면에서 튀는 작은 조각들
 
 
 func _ready() -> void:
 	_backdrop()
 	_build()
 	add_child(guide)
+	add_child(sparks)
 	add_child(bubble)
 	_start()
 

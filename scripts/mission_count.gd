@@ -113,6 +113,7 @@ func _mark(i: int) -> void:
 	var hop := create_tween()
 	hop.tween_property(things[i], "position:y", LINE - 34.0, 0.12).set_ease(Tween.EASE_OUT)
 	hop.tween_property(things[i], "position:y", LINE, 0.2).set_ease(Tween.EASE_IN)
+	hop.tween_callback(Juice.squash.bind(things[i], 0.1, 0.3))
 
 
 ## 처음부터 하나씩 센다

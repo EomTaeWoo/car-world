@@ -59,6 +59,9 @@ func _show(id: String) -> void:
 	snack.modulate.a = 1.0
 	snack.scale = Vector2(0.2, 0.2)
 	create_tween().tween_property(snack, "scale", Vector2(0.5, 0.5), 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if id == "popcorn":                  # 팝콘이 통에서 톡톡 튄다
+		Sound.layer("pop")
+		sparks.spray("popcorn", TRAY - Vector2(0, 70), 7, 30.0)
 	offer(Snacks.find(id).price)
 	for other: String in cards:
 		cards[other].fill = Color("fff0b8") if other == id else Color.WHITE
@@ -84,16 +87,20 @@ func _buy() -> void:
 	bites = 0
 	for i in Snacks.BITES:
 		bites += 1
-		Sound.play("munch")
-		car.smile(0.22)
-		Burst.fire(self, STAND + MOUTH, 6, 320.0)
+		Sound.layer("crunch")
+		car.smile(0.44)
+		car.puff_cheeks(0.42)            # 볼이 볼록
+		car.wobble(0.07)
+		sparks.spray("popcorn" if chosen == "popcorn" else "crumb", STAND + MOUTH, 5 if chosen == "popcorn" else 9, 26.0)
 		var bite := create_tween()
 		bite.tween_property(snack, "scale", Vector2.ONE * 0.38 * (1.0 - float(i + 1) / Snacks.BITES), 0.16)
 		await wait(0.48)
 	Sound.play("yum")
 	car.cheer()
 	car.smile(1.8)
-	Burst.fire(self, STAND - Vector2(0, 260), 30)
+	car.puff_cheeks(0.7)
+	sparks.spray("heart", STAND + MOUTH + Vector2(-20, -40), 12, 110.0, Vector2(60, 0))      # 입가에서 하트가 떠오른다
+	Burst.fire(self, STAND - Vector2(0, 260), 16)
 	_refresh()
 	say(ALBUM if result.first else preload("res://assets/sprites/heart.svg"), "도감에 붙였어요!" if result.first else "냠냠, 맛있어요!")
 	await wait(2.0)

@@ -16,6 +16,7 @@ var lift := 0.0                          # 그림 가운데의 높이
 var base := Vector2.ZERO                 # 그림 가운데 자리
 var roll := 0.0
 var sticker: Texture2D
+var pop := Vector2.ONE                   # 스티커를 막 붙일 때 커졌다 눌리는 크기
 var wheel: Texture2D
 
 
@@ -32,15 +33,21 @@ func _draw() -> void:
 			for y: float in shape.wheels:
 				_face(wheel, Vector3(side * (shape.wheel_x + WHEEL_OUT), y, 0.33), side, WHEEL_HALF, -side * roll)
 		if sticker:
-			_face(sticker, Vector3(side * shape.sticker[0], shape.sticker[1], shape.sticker[2]), side, STICKER_HALF, 0.0)
+			_face(sticker, Vector3(side * shape.sticker[0], shape.sticker[1], shape.sticker[2]), side, STICKER_HALF, 0.0, pop)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
 ## 옆면(side)에 붙은 그림 한 장
-func _face(picture: Texture2D, at: Vector3, side: float, half: float, angle: float) -> void:
+func _face(picture: Texture2D, at: Vector3, side: float, half: float, angle: float, stretch := Vector2.ONE) -> void:
 	var flat := Transform2D(_project(Vector3(0, side, 0)), _project(Vector3(0, 0, -1)), base + _project(at - Vector3(0, 0, lift)))
 	draw_set_transform_matrix(flat * Transform2D(angle, Vector2.ZERO))
-	draw_texture_rect(picture, Rect2(-half, -half, half * 2.0, half * 2.0), false)
+	draw_texture_rect(picture, Rect2(-half * stretch, half * 2.0 * stretch), false)
+
+
+## 보이는 쪽 옆면의 스티커 자리(그림 px)
+func sticker_spot() -> Vector2:
+	var side := -signf(sin(turn))
+	return base + _project(Vector3(side * shape.sticker[0], shape.sticker[1], shape.sticker[2] - lift))
 
 
 ## 모델 좌표(x 오른쪽, y 뒤쪽, z 위) → 그림 px
