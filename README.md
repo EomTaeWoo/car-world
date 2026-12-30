@@ -116,11 +116,13 @@ python3 -m http.server 8000 -d build/web         # http://localhost:8000 에서 
 실제 터치와 키 입력으로 끝까지 플레이해 보고 PASS/FAIL을 출력합니다. 하나라도 틀리면 종료 코드가 1입니다.
 
 ```sh
-for n in 0 1 2 3 4 5 6 8 9 10 11; do
+for n in 0 1 2 3 4 5 6 8 9 10 11 12 13; do
   godot --headless --fixed-fps 60 --path . res://tests/stage${n}_flow.tscn
 done
 godot --headless --path . res://tests/stage7_balance.tscn
 ```
+
+한꺼번에 여럿을 돌릴 때는 저마다 다른 `XDG_DATA_HOME`을 줍니다. 소리 설정 파일을 함께 써서, 한 테스트의 "소리 끄기"가 다른 테스트에 영향을 줍니다.
 
 | 테스트 | 확인하는 것 |
 |---|---|
