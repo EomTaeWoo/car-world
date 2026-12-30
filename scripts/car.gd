@@ -380,7 +380,6 @@ func _show_sheet(sheet: String) -> void:
 	_sprite.texture = load("res://assets/sprites/%s_%s.webp" % [_file, sheet])
 	_sprite.hframes = int(CELLS[sheet].x)
 	_sprite.vframes = int(CELLS[sheet].y)
-	face.material.set_shader_parameter("mask", load("res://assets/sprites/%s_%s_mask.webp" % [_file, sheet]))
 	_fit()
 
 
@@ -404,3 +403,5 @@ func _fit() -> void:
 	# 그림에서 바퀴가 닿는 땅은 가운데보다 아래다(렌더링 카메라의 높이와 각도에서 나온 값)
 	_sprite.offset = Vector2(0, -_decor.lift * cos(_decor.elevation) * unit)
 	_decor.base = _sprite.offset
+	var cell: Vector2 = _sprite.texture.get_size() / CELLS[_sheet]
+	face.dress("%s_%s" % [_file, _sheet], Rect2(_sprite.offset - cell / 2.0, cell))

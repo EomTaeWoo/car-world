@@ -6,6 +6,7 @@ extends RefCounted
 const Data := preload("res://data/face_data.gd")
 const SHAPES := preload("res://data/car_shapes.json")
 const World := preload("res://data/world_data.gd")
+const TRIMS := preload("res://data/trims.json")
 const SHADER := preload("res://scripts/car_paint.gdshader")
 
 static var touched := Vector2.INF        # 아이가 마지막으로 누른 화면 자리와 때
@@ -52,6 +53,14 @@ func become(id: String, sprite_paint := true) -> void:
 
 func paint(color: Color) -> void:
 	_send("paint", color)
+
+
+## 그림판을 바꿨을 때: 얼굴 자리 마스크와, 칸 안에서 자동차가 있는 부분. box는 칸이 놓이는 자리(px)
+func dress(sheet: String, box: Rect2) -> void:
+	material.set_shader_parameter("mask", load("res://assets/sprites/%s_mask.webp" % sheet))
+	var seen: Array = TRIMS.data[sheet]
+	_send("crop", Vector4(seen[0], seen[1], seen[2], seen[3]))
+	_send("box", Vector4(box.position.x, box.position.y, box.size.x, box.size.y))
 
 
 ## 지금 그림 칸에서 눈과 입이 놓인 자리를 셰이더에 알려 준다. turn은 자동차가 돌아선 각도, unit은 모델 1단위의 px
@@ -103,7 +112,7 @@ func update(delta: float, at: Vector2, push: float, side := 1.0, ahead := false)
 	var goal: Dictionary = Data.MOODS[mood]
 	var step := minf(1.0, delta * Data.MORPH)
 	for key: String in now:
-		now[key] = lerpf(now[key], goal[key], step)
+		now[key] = goal[key] if absf(goal[key] - now[key]) < 0.004 else lerpf(now[key], goal[key], step)      # 다 왔으면 더 보내지 않는다
 	_blinking(delta)
 	_looking(delta, at, side, ahead)
 	# 안테나는 용수철처럼 흔들리고, 옆거울은 기쁘거나 놀라면 쫑긋, 졸리면 처진다
@@ -131,8 +140,8 @@ func update(delta: float, at: Vector2, push: float, side := 1.0, ahead := false)
 	_send("brow", Vector4(now.brow + self_kind.brow - blink * 0.02, now.slant + self_kind.slant, self_kind.raise, self_kind.thick))
 	_send("lips", Vector4(wide, open, ring, smile))
 	_send("extra", Vector2(self_kind.teeth, self_kind.tilt))
-	_send("bend", antenna * Data.ANTENNA)
-	_send("perk", ears * Data.EARS)
+	_send("bend", snappedf(antenna * Data.ANTENNA, 0.002))
+	_send("perk", snappedf(ears * Data.EARS, 0.002))
 
 
 func _blinking(delta: float) -> void:
@@ -156,7 +165,7 @@ func _looking(delta: float, at: Vector2, side: float, ahead: bool) -> void:
 	elif _next_look <= 0.0:
 		_next_look = randf_range(Data.LOOK_EVERY.x, Data.LOOK_EVERY.y)
 		_goal = Vector2.ZERO if randf() < 0.45 else Vector2(randf_range(-1.0, 1.0), randf_range(-0.5, 0.5))
-	gaze = gaze.lerp(_goal, minf(1.0, delta * 12.0))
+	gaze = _goal if gaze.distance_to(_goal) < 0.01 else gaze.lerp(_goal, minf(1.0, delta * 12.0))
 
 
 ## 바뀐 값만 셰이더로 보낸다
@@ -164,6 +173,11 @@ func _send(what: String, value: Variant) -> void:
 	if _sent.get(what) != value:
 		_sent[what] = value
 		material.set_shader_parameter(what, value)
+
+
+## 그림을 좌우로 뒤집어 쓰는지
+func turned(flip: bool) -> void:
+	_send("turned", -1.0 if flip else 1.0)
 
 
 func cheek(how_much: float) -> void:

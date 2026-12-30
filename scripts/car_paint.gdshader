@@ -23,6 +23,9 @@ uniform float reach = 0.27;                       // 모델 1단위의 길이(�
 uniform float bend = 0.0;
 uniform float perk = 0.0;
 uniform float cheek = 0.0;
+uniform vec4 box = vec4(0.0, 0.0, 1.0, 1.0);      // 그림 한 칸이 놓이는 자리(왼쪽 위와 크기, px)
+uniform vec4 crop = vec4(0.0, 0.0, 1.0, 1.0);     // 칸에서 자동차가 있는 부분(왼쪽, 위, 오른쪽, 아래)
+uniform float turned = 1.0;                       // 그림을 뒤집어 쓰면 -1
 const float base = 0.72;
 
 float near(vec2 at, vec2 spot, float size) {
@@ -95,6 +98,14 @@ vec3 mouth(vec3 under, vec2 p, float soft) {
 	c = mix(c, vec3(1.0), cover(roof - tall * 0.3 * extra.x - p.y, soft) * step(0.01, extra.x) * (1.0 - lips.z));
 	vec3 line = mix(under, vec3(0.28, 0.1, 0.14), cover(d - 0.022, soft));
 	return mix(line, c, inside);
+}
+
+void vertex() {                           // 빈 둘레는 그리지 않는다. 얼굴을 그리는 만큼 여기서 아낀다
+	vec2 at = (VERTEX - box.xy) / box.zw;
+	vec4 seen = turned > 0.0 ? crop : vec4(1.0 - crop.z, crop.y, 1.0 - crop.x, crop.w);
+	vec2 move = clamp(at, seen.xy, seen.zw) - at;
+	VERTEX += move * box.zw;
+	UV += move * vec2(turned, 1.0) / cells;
 }
 
 void fragment() {

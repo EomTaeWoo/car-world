@@ -92,6 +92,7 @@ func _process(delta: float) -> void:
 	_steer_left = maxf(0.0, _steer_left - delta)
 	if _steer_left == 0.0 or moving:
 		steer = 0.0
+	face.turned(flip)
 	face.mood = now
 	face.talking = Sound.talks(kind())
 	face.place(_sheet, Vector2(_sprite.hframes, 2), Vector2.ONE * CELL[_sheet], turn, CELL[_sheet] / VIEW, LIFT)
@@ -114,7 +115,8 @@ func _show_sheet(sheet: String) -> void:
 	_sprite.hframes = 3 if sheet == "big" else 4
 	_sprite.vframes = 2
 	_sprite.offset = Vector2(0, FEET * CELL[sheet] / 640.0)
-	face.material.set_shader_parameter("mask", load("res://assets/sprites/%s_%s_mask.webp" % [_who, sheet]))
+	var cell: Vector2 = Vector2.ONE * CELL[sheet]
+	face.dress("%s_%s" % [_who, sheet], Rect2(_sprite.offset - cell / 2.0, cell))
 
 
 ## 선 채로 앞바퀴를 잠깐 꺾는다(-1 왼쪽, 1 오른쪽)
