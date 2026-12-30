@@ -6,6 +6,7 @@ const Data := preload("res://data/light_data.gd")
 
 static var _soft: GradientTexture2D
 static var _disc: GradientTexture2D
+static var _shade: GradientTexture2D
 static var _add: CanvasItemMaterial
 
 var spots: Array = []                    # [자리, 반지름, 색(알파가 세기)]
@@ -54,6 +55,26 @@ static func disc() -> GradientTexture2D:
 
 static func dot(on: CanvasItem, at: Vector2, radius: float, color: Color) -> void:
 	on.draw_texture_rect(disc(), Rect2(at - Vector2(radius, radius), Vector2(radius, radius) * 2.0), false, color)
+
+
+## 자동차 발밑의 그림자. 가운데가 짙고 가장자리로 갈수록 옅은 원 한 장이라, 겹쳐 그리는 것보다 가볍다
+static func shade() -> GradientTexture2D:
+	if _shade == null:
+		var g := Gradient.new()
+		g.offsets = PackedFloat32Array([0.0, 0.62, 0.86, 1.0])
+		g.colors = PackedColorArray([Color(1, 1, 1, 0.34), Color(1, 1, 1, 0.3), Color(1, 1, 1, 0.12), Color(1, 1, 1, 0)])
+		_shade = GradientTexture2D.new()
+		_shade.gradient = g
+		_shade.fill = GradientTexture2D.FILL_RADIAL
+		_shade.fill_from = Vector2(0.5, 0.5)
+		_shade.fill_to = Vector2(1.0, 0.5)
+		_shade.width = 128
+		_shade.height = 128
+	return _shade
+
+
+static func shadow(on: CanvasItem, up: float, width: float, fade: float) -> void:
+	on.draw_texture_rect(shade(), Rect2(-width, -up - width * 0.5, width * 2.0, width), false, Color(0.25, 0.2, 0.1, fade))
 
 
 static func adding() -> CanvasItemMaterial:

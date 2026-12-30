@@ -39,13 +39,20 @@ const PUDDLES := {
 	"street": [[-2.6, 4.6, 140], [4.6, -2.6, 140], [4.5, 4.4, 120], [-7.6, 4.7, 110]],
 }
 
-## 풀밭: 꽃과 풀 수백 포기를 한 번에 그린다(MultiMesh). each는 풀밭 타일 한 장에 심는 수
+## 풀밭: 꽃과 풀 수백 포기를 한 번에 그린다(MultiMesh). each는 풀밭 타일 한 장에 심는 수. 겨울에는 눈 위로 풀만 조금 보인다
 const MEADOW_MOST := 280
 const MEADOW_EACH := 2
-const FOREST_MOST := 24                  # 산책길 맨 뒤의 나무숲
+const MEADOW_WINTER := 70
 const MEADOW := {
 	"garage": [0, 1, 2, 2, 2], "racing": [0, 2, 2, 3, 2], "tuning": [1, 3, 2, 3, 2], "cinema": [2, 3, 2, 0, 2], "study": [0, 1, 3, 2, 2],
 }
+
+## 바퀴 자국: STEP(px)만큼 움직일 때마다 두 개씩 남고 LIFE초 동안 옅어진다. 화면에 MOST개까지만 있다
+const TRACK_MOST := 160
+const TRACK_STEP := 34.0
+const TRACK_LIFE := 6.0
+const TRACK := {"snow": "8aa3d2b0", "road": "a8763f8c", "grass": "4f8f2e80"}
+const SPLASH_MOST := 18                  # 웅덩이와 빗길에서 튀는 물방울
 
 const BLUR_MOST := 0.9                   # 달리기에서 흐린 배경이 섞이는 정도(1이면 다 흐리다)
 const BLUR_FROM := 160.0                 # 이보다 느리면 또렷하다(px/초)

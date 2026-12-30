@@ -9,6 +9,8 @@ const PictureBubble := preload("res://scripts/picture_bubble.gd")
 const Burst := preload("res://scripts/burst.gd")
 const LOCK := preload("res://assets/sprites/lock.svg")
 const MapSky := preload("res://scripts/map_sky.gd")
+const Scenery := preload("res://scripts/scenery.gd")
+const Tracks := preload("res://scripts/tracks.gd")
 const Car := preload("res://scripts/car.gd")
 
 var travelling := false
@@ -24,6 +26,9 @@ func _ready() -> void:
 	island.texture = preload("res://assets/sprites/map.webp")
 	island.position = World.SIZE / 2.0
 	add_child(island)
+	Scenery.dress_once(island, 0.7)
+	island.material = Scenery.solid()
+	add_child(Tracks.new(self, "map", Scenery.season() == "winter", Car.MAP_UNIT))
 	for v in World.VILLAGES:
 		var icon := VillageIcon.new()
 		add_child(icon)

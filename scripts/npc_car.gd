@@ -70,7 +70,7 @@ func _process(delta: float) -> void:
 	_happy = maxf(0.0, _happy - delta)
 	_wow = maxf(0.0, _wow - delta)
 	var now := mood()
-	_motion.update(position, 700.0 if moving else 0.0, delta)
+	_motion.update(position, 700.0 if moving else 0.0, delta, heading)
 	var way := Iso.facing(heading)
 	var flip := way in [1, 2, 3]
 	ways_seen[way] = true
@@ -96,9 +96,10 @@ func _process(delta: float) -> void:
 		_sprite.vframes = 1
 		_sprite.texture = _moods if now in ["wow", "sleepy"] else _plain
 		_sprite.frame = 1 if now in ["happy", "sleepy"] else 0
-	_sprite.rotation = (sin(_time * 11.0) * 0.025 if moving else 0.0) - _motion.lean * (signf(heading.x) if way % 4 != 0 else 0.0)
-	_sprite.position.y = -_lift - (absf(sin(_time * 11.0)) * 10.0 if moving else 0.0)
+	_sprite.rotation = sin(_time * 11.0) * 0.012 if moving else 0.0
+	_sprite.position.y = -_lift - (absf(sin(_time * 11.0)) * 5.0 if moving else 0.0)
 	_sprite.scale.y *= 1.0 + (0.0 if moving else sin(_time * 1.6) * 0.03 if now == "sleepy" else sin(_time * 3.0) * 0.014)
+	_motion.pose(_sprite, signf(heading.x) if way % 4 != 0 else 0.0)
 	queue_redraw()
 
 
@@ -134,6 +135,7 @@ func _hop(height: float) -> void:
 	var jump := create_tween()
 	jump.tween_property(self, "_lift", height, 0.18).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
 	jump.tween_property(self, "_lift", 0.0, 0.42).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BOUNCE)
+	create_tween().tween_callback(_motion.press.bind(1.6)).set_delay(0.33)
 
 
 ## 목소리를 고르는 이름: guide, bus, fire, police, baby
@@ -179,10 +181,7 @@ func drive_to(x: float, seconds: float, y := INF) -> Tween:
 
 
 func _draw() -> void:
-	for ring in 4:
-		draw_set_transform(Vector2(0, -8), 0.0, Vector2(1.0, 0.5))
-		Glow.dot(self, Vector2.ZERO, 165.0 * (1.0 - ring * 0.12) * (1.0 - _lift / 160.0), Color(0.25, 0.2, 0.1, 0.09))
-	draw_set_transform(Vector2.ZERO)
+	Glow.shadow(self, 8.0, 165.0 * (1.0 - _lift / 160.0), 1.0)
 	_motion.draw(self, position, heading.normalized(), scale.x)
 	if mood() == "sleepy":
 		Idle.draw_zzz(self, Vector2(110.0 * signf(heading.x), -280), _time)

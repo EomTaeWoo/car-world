@@ -51,15 +51,30 @@ func _process(delta: float) -> void:
 			s.hide()
 		return
 	for car: Node in stage.get_children():
-		if showing < MOST and car.has_method("cheer") and pools.any(func(p: Array) -> bool: return p[0].distance_to(car.position) < NEAR):
-			_reflect(car, _images[showing])
-			showing += 1
+		if showing < MOST and car.has_method("cheer"):
+			var pool := _nearest(car.position)
+			if pool[0].distance_to(car.position) < NEAR and car.position.y < pool[0].y + pool[1] * FLAT:      # 웅덩이보다 앞에 있으면 비치지 않는다
+				_reflect(car, _images[showing], pool)
+				showing += 1
 	for i in range(showing, MOST):
 		_images[i].hide()
 
 
+func _nearest(at: Vector2) -> Array:
+	var best: Array = pools[0]
+	for p: Array in pools:
+		if p[0].distance_squared_to(at) < best[0].distance_squared_to(at):
+			best = p
+	return best
+
+
+## 그 자리에 물이 고여 있는가
+func is_wet(at: Vector2) -> bool:
+	return fill > 0.3 and pools.any(func(p: Array) -> bool: return ((at - p[0]) / Vector2(1.0, FLAT)).length() < p[1] * fill)
+
+
 ## 자동차 그림을 발밑을 축으로 뒤집어 놓는다
-func _reflect(car: Node2D, s: Sprite2D) -> void:
+func _reflect(car: Node2D, s: Sprite2D, pool: Array) -> void:
 	var from: Sprite2D = car._sprite
 	s.show()
 	s.texture = from.texture
@@ -73,11 +88,7 @@ func _reflect(car: Node2D, s: Sprite2D) -> void:
 	s.offset = from.offset
 	s.transform = Transform2D(0.0, Vector2(1, -1), 0.0, car.position) * Transform2D(0.0, car.scale, 0.0, Vector2.ZERO) * from.transform
 	var m: ShaderMaterial = s.material
-	var spots: Array[Vector3] = []
-	for p: Array in pools:
-		spots.append(Vector3(p[0].x, p[0].y, p[1] * fill))
-	m.set_shader_parameter("pools", spots)
-	m.set_shader_parameter("many", spots.size())
+	m.set_shader_parameter("pool", Vector3(pool[0].x, pool[0].y, pool[1] * fill))
 	m.set_shader_parameter("to_stage", Projection(Transform3D(
 		Vector3(s.transform.x.x, s.transform.x.y, 0), Vector3(s.transform.y.x, s.transform.y.y, 0), Vector3(0, 0, 1), Vector3(s.transform.origin.x, s.transform.origin.y, 0))))
 	var worn := from.material as ShaderMaterial

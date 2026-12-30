@@ -67,7 +67,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_time += delta
 	if big:
-		_motion.update(position, speed, delta)
+		_motion.update(position, speed, delta, heading)
 	_happy = maxf(0.0, _happy - delta)
 	_wow = maxf(0.0, _wow - delta)
 	var asleep := big and is_asleep()
@@ -75,14 +75,14 @@ func _process(delta: float) -> void:
 	var tilt := 0.0
 	var squash := 1.0 + (sin(_time * 1.6) * 0.03 if asleep else sin(_time * 3.0) * 0.012)
 	if speed > 0.0:
-		bounce = absf(sin(_time * 11.0)) * (12.0 if big else 6.0)
-		tilt = sin(_time * 11.0) * 0.025
+		bounce = absf(sin(_time * 11.0)) * (5.0 if big else 6.0)      # 큰 그림은 뛰는 대신 말랑하게 눌린다
+		tilt = sin(_time * 11.0) * (0.012 if big else 0.025)
 		squash = 1.0
 		_roll += speed * delta / (52.0 if big else 18.0)       # 바퀴 반지름(px)
 	_sprite.position.y = -bounce - _lift
 	var way := Iso.facing(heading) if big else 0
 	var flip := -1.0 if way > 4 else 1.0         # 왼쪽 방향은 오른쪽 그림을 뒤집는다
-	_sprite.rotation = tilt - _motion.lean * (flip if way % 4 != 0 else 0.0)
+	_sprite.rotation = tilt
 	if not big:
 		_sprite.frame = direction_frame(heading)
 		_decor.turn = _sprite.frame * TAU / 16.0
@@ -103,6 +103,8 @@ func _process(delta: float) -> void:
 	if big and _sheet != "dir":
 		_decor.turn = TAU / 8.0
 	_sprite.scale = Vector2(_size * flip, _size * squash)
+	if big:
+		_motion.pose(_sprite, flip if way % 4 != 0 else 0.0)
 	ways_seen[way] = true
 	frames_seen[_sprite.frame if _sheet in ["big", "map"] else _sheet + str(_sprite.frame)] = true
 	_decor.roll = _roll
@@ -113,10 +115,7 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	var fade := 1.0 - _lift / 160.0      # 뛰어오르면 그림자가 옅어진다
 	var width := 175.0 if big else 58.0
-	for ring in 4:
-		draw_set_transform(Vector2(0, -8 if big else -4), 0.0, Vector2(1.0, 0.5))
-		Glow.dot(self, Vector2.ZERO, width * (1.0 - ring * 0.12) * fade, Color(0.25, 0.2, 0.1, 0.09))
-	draw_set_transform(Vector2.ZERO)
+	Glow.shadow(self, 8.0 if big else 4.0, width * fade, 1.0)
 	_motion.draw(self, position, heading.normalized(), scale.x)
 	if mood() == "sleepy":
 		Idle.draw_zzz(self, Vector2(120, -270), _time)
@@ -210,6 +209,7 @@ func _hop(height: float) -> void:
 	_jump = create_tween()
 	_jump.tween_property(self, "_lift", height, 0.18).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
 	_jump.tween_property(self, "_lift", 0.0, 0.42).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BOUNCE)
+	create_tween().tween_callback(_motion.press.bind(1.6)).set_delay(0.33)      # 처음 땅에 닿는 때
 
 
 ## 소리를 고르는 자동차 종류

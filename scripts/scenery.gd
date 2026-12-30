@@ -12,12 +12,20 @@ const Glow := preload("res://scripts/glow.gd")
 const Rays := preload("res://scripts/sun_rays.gd")
 const Meadow := preload("res://scripts/meadow.gd")
 const Puddles := preload("res://scripts/puddles.gd")
+const Tracks := preload("res://scripts/tracks.gd")
+const Splash := preload("res://scripts/splash.gd")
+const SEASON := preload("res://scripts/season.gdshader")
+const SEASON_ONCE := preload("res://scripts/season_once.gdshader")
+const SOLID := preload("res://scripts/solid.gdshader")
 const CarLights := preload("res://scripts/car_lights.gd")
 const CLOUD := preload("res://assets/sprites/cloud.webp")
 const BIRD := preload("res://assets/sprites/bird.webp")
 const STAR := preload("res://assets/sprites/star.svg")
 const VIEW := Rect2(-320, -180, 2560, 1440)      # 넓은 폰 화면까지 덮는 그림 크기
+const TRIMS := preload("res://data/trims.json")
 const HORIZON := 560.0
+const SKY_TOP := 100.0                   # 마을 화면에서 이 위로는 하늘이 다 보일 수 있다
+const SKY_SIDE := Vector2(900, 330)      # 그 아래에서 하늘이 보이는 양옆 모서리의 크기
 const VILLAGE_BIG := 2.01                # 마을 그림의 판이 타일 여덟 장에 꼭 맞는 크기
 const SHADES := 4                        # 산책길 위를 지나는 구름 그림자
 
@@ -28,8 +36,9 @@ var place := "plain"
 var art := "street"
 var air: Node2D                           # 건물과 자동차보다 앞에 있는 빛과 날리는 것. 무대 다음에 화면에 넣는다
 var meadow: Meadow
-var forest: Meadow
 var puddles: Puddles
+var tracks: Tracks
+var splash: Splash
 var rain := 0.0                          # 비가 그칠 때까지 남은 시간
 var _light: Dictionary
 var _street: Sprite2D
@@ -61,6 +70,9 @@ func _init(where: String, picture := true, view := "street") -> void:
 		street.texture = load("res://assets/sprites/%s_%s.webp" % [art, where])
 		street.position = Vector2(960, 540)
 		street.modulate = Color(_light.tint)
+		dress_once(street, 0.7, _light.time == "night")
+		if art == "lane":
+			street.material = solid()
 		add_child(street)
 		_street = street
 	_front.draw.connect(_draw_front)
@@ -80,26 +92,25 @@ func furnish(stage: Node2D) -> void:
 	air = Node2D.new()
 	stage.modulate = Color(_light.tint)
 	if Light.MEADOW.has(where):
-		meadow = Meadow.flowers(where, view)
+		meadow = Meadow.flowers(where, view, season() == "winter")
 		meadow.modulate = Color(0.55, 0.58, 0.86) if _light.time == "night" else Color(_light.tint)
 		_under(meadow)
-		if view == "lane":
-			forest = Meadow.forest()
-			forest.modulate = meadow.modulate
-			_under(forest)
+		if season() == "winter":
+			meadow.modulate = meadow.modulate.lerp(Color(0.95, 1.0, 1.0), 0.4)
+	tracks = Tracks.new(stage, scene, season() == "winter")
+	tracks.modulate = Color(0.6, 0.6, 0.85) if _light.time == "night" else Color.WHITE
+	_under(tracks)
 	var night := Color(0.62, 0.62, 0.85) if where in ["cinema", "night"] else Color.WHITE
 	if view == "lane":
 		for i in Streets.HOUSES.size():
-			var house := _stand(load("res://assets/sprites/houses_%s.webp" % where), Iso.to_screen(Streets.HOUSES[i], view), 100.0, 1.45, 1.0)
-			var picture: Sprite2D = house.get_child(0)
-			picture.hframes = 3
-			picture.frame = i
+			var house := _stand(load("res://assets/sprites/houses_%s.webp" % where), Iso.to_screen(Streets.HOUSES[i], view), 100.0, 1.45, 1.0, i, 3)
 			if power > 0.0:
 				var turn := deg_to_rad(-45.0 if i == 2 else 45.0)
 				house.add_child(Glow.new(Light.HOUSE_LIGHTS.map(func(l: Array) -> Array: return _bulb(l, turn, Light.HOUSE_SCALE)), power))
 			stage.add_child(house)
 	else:
 		var building := _stand(load("res://assets/sprites/village_%s.webp" % where), Iso.to_screen(Vector2(-0.5, -0.5), "village"), 200.0, 0.8, VILLAGE_BIG)
+		dress_once(building.get_child(0), 0.4, false, where)
 		building.add_child(Glow.new(Data.LIGHTS.get(where, []).map(func(l: Array) -> Array:
 			var color := Color(l[4])
 			return [Iso.to_screen(Vector2(l[0], l[1]), "village") - Vector2(0, l[2]) - building.position, l[3], Color(color, 1.0).to_html(false), color.a])))
@@ -108,6 +119,8 @@ func furnish(stage: Node2D) -> void:
 		var shape: Dictionary = Streets.SHAPES.data[p[0]]
 		var one := _stand(Streets.thing(p[0]), Iso.to_screen(p[1], "lane" if view == "lane" else "village"), shape.size[0] / shape.view, shape.lift, p[2])
 		one.modulate = night
+		if p[0] in ["tree", "bush"]:
+			dress(one.get_child(0))
 		stage.add_child(one)
 	var glints: Array = []               # 웅덩이에 비칠 불빛
 	if where != "cinema" or view != "lane" or where in GameState.stories:      # 영화마을 산책길은 이야기에서 불을 켜 준다
@@ -132,6 +145,9 @@ func furnish(stage: Node2D) -> void:
 		puddles.stage = stage
 		_under(puddles)
 	_move_front()
+	if puddles:
+		splash = Splash.new(puddles)
+		air.add_child(splash)
 	if _light.rays > 0:
 		air.add_child(Rays.sky(_light.rays))
 	var sun := Glow.new([[Vector2(1760, 60), 560.0, Color(Color(_light.sun), 1.0).to_html(false), Color(_light.sun).a]])
@@ -173,16 +189,75 @@ static func rainy(where: String) -> bool:
 
 
 
-## 바닥에 닿는 가운데가 원점인 그림 하나. unit은 모델 1단위의 그림 px, lift는 그림 가운데의 높이, big은 모델을 키우는 정도
-static func _stand(texture: Texture2D, at: Vector2, unit: float, lift: float, big: float) -> Node2D:
+## 바닥에 닿는 가운데가 원점인 그림 하나. 그림이 parts칸이면 part번째 칸. 비어 있는 둘레는 그리지 않는다(data/trims.json). unit은 모델 1단위의 그림 px, lift는 그림 가운데의 높이, big은 모델을 키우는 정도
+static func _stand(texture: Texture2D, at: Vector2, unit: float, lift: float, big: float, part := 0, parts := 1) -> Node2D:
 	var spot := Node2D.new()
 	spot.position = at
 	var picture := Sprite2D.new()
 	picture.texture = texture
 	picture.scale = Vector2.ONE * Iso.UNIT * big / unit
 	picture.offset = Vector2(0, -lift * cos(deg_to_rad(30.0)) * unit)
+	var trims: Array = TRIMS.data.get(texture.resource_path.get_file().get_basename(), [])
+	if not trims.is_empty():
+		var r: Array = trims[part]
+		var cell := Vector2(texture.get_width() / float(parts), texture.get_height())
+		picture.region_enabled = true
+		picture.region_rect = Rect2(r[0], r[1], r[2], r[3])
+		picture.offset += picture.region_rect.get_center() - Vector2((part + 0.5) * cell.x, cell.y / 2.0)
 	spot.add_child(picture)
 	return spot
+
+
+## 계절 옷의 번호(season.gdshaderinc): 0 그대로, 1 겨울, 2 가을
+static func dressing() -> int:
+	return {"winter": 1, "autumn": 2}.get(season(), 0)
+
+
+## 계절 옷을 입힌다: 겨울에는 눈이 쌓이고 가을에는 물이 든다. 봄과 여름은 그림 그대로다
+static func dress(picture: CanvasItem, road := 0.0, dark := false, where := "") -> void:
+	if dressing() > 0:
+		picture.material = _season_paint(SEASON, road, dark, where)
+
+
+## 큰 그림은 계절 옷을 처음에 한 번만 입혀 두고 그 결과를 쓴다. 매번 계산하지 않아서 봄·여름과 똑같이 가볍다
+static func dress_once(picture: Sprite2D, road := 0.0, dark := false, where := "") -> void:
+	if dressing() == 0:
+		return
+	var room := SubViewport.new()
+	room.size = picture.texture.get_size()
+	room.transparent_bg = true
+	room.disable_3d = true
+	room.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var once := Sprite2D.new()
+	once.centered = false
+	once.texture = picture.texture
+	once.material = _season_paint(SEASON_ONCE, road, dark, where)
+	room.add_child(once)
+	picture.add_child(room)
+	picture.texture = room.get_texture()
+
+
+static func solid() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = SOLID
+	return m
+
+
+static func _season_paint(shader: Shader, road: float, dark: bool, where: String) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = shader
+	m.set_shader_parameter("season", dressing())
+	m.set_shader_parameter("road", road)
+	m.set_shader_parameter("light", 0.3 if dark else 0.62)
+	theme_guard(m, where)
+	return m
+
+
+## 공부마을은 대표색이 초록이라, 건물의 짙은 초록은 바꾸지 않고 밝은 풀밭만 바꾼다
+static func theme_guard(m: ShaderMaterial, where: String) -> void:
+	if where == "study":
+		m.set_shader_parameter("leaf", 0.0)
+		m.set_shader_parameter("light", 0.82)
 
 
 ## 지금 계절. 봄은 꽃잎, 여름은 초록 잎, 가을은 단풍, 겨울은 눈이 날린다
@@ -197,6 +272,7 @@ func _my_lights() -> Array:
 ## 움직이는 그림의 수
 func count() -> int:
 	var falls: int = Light.RAIN_DROPS if rain > 0.0 else _spec.get("drift", ["", 0])[1]
+	falls += Splash.MOST if splash else 0
 	if art == "lane":
 		return (SHADES if _spec.get("clouds", 0) > 0 else 0) + falls + _my_lights().size()
 	return _spec.get("clouds", 0) + _spec.get("birds", 0) + _spec.get("stars", 0) + falls + _my_lights().size()
@@ -217,7 +293,13 @@ func _process(delta: float) -> void:
 func _draw_back() -> void:
 	if art == "lane":
 		return
-	_back.draw_texture_rect(_sky, Rect2(VIEW.position, Vector2(VIEW.size.x, HORIZON - VIEW.position.y)), false)
+	var high := HORIZON - VIEW.position.y
+	if _street == null:
+		_back.draw_texture_rect(_sky, Rect2(VIEW.position, Vector2(VIEW.size.x, high)), false)
+	else:                                # 마을에서는 땅 너머로 보이는 곳만: 맨 위 전체와 그 아래 양옆 모서리
+		_sky_part(Rect2(VIEW.position, Vector2(VIEW.size.x, SKY_TOP - VIEW.position.y)))
+		_sky_part(Rect2(VIEW.position.x, SKY_TOP, SKY_SIDE.x, SKY_SIDE.y))
+		_sky_part(Rect2(VIEW.end.x - SKY_SIDE.x, SKY_TOP, SKY_SIDE.x, SKY_SIDE.y))
 	for i: int in _spec.get("stars", 0):         # 밤하늘 별이 깜박인다
 		var at := Vector2(fposmod(i * 397.0, 2400.0) - 240.0, 20.0 + fposmod(i * 151.0, 330.0))
 		_back.draw_texture_rect(STAR, Rect2(at, Vector2.ONE * (14.0 + i % 4 * 6.0)), false, Color(1, 1, 1, 0.45 + 0.45 * sin(_time * (1.2 + i % 5 * 0.4) + i * 2.0)))
@@ -227,6 +309,11 @@ func _draw_back() -> void:
 		var x := fposmod(i * 641.0 + _time * 26.0 * far, VIEW.size.x + wide) + VIEW.position.x - wide
 		_back.draw_texture_rect(CLOUD, Rect2(x, 40.0 + fposmod(i * 113.0, 260.0) + sin(_time * 0.4 + i) * 6.0, wide, wide * 0.5625), false, Color(1, 1, 1, 0.92))
 	birds(_back, _spec.get("birds", 0), _time, 150.0, 78.0)
+
+
+func _sky_part(where: Rect2) -> void:
+	var k := _sky.height / (HORIZON - VIEW.position.y)
+	_back.draw_texture_rect_region(_sky, where, Rect2(0, (where.position.y - VIEW.position.y) * k, _sky.width, where.size.y * k))
 
 
 ## 새들이 물결치듯 날아 화면을 지나간다. 한 번 지나가면 잠시 쉬었다 온다.

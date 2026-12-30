@@ -1,6 +1,7 @@
 extends Button
 ## 월드맵의 마을 하나: 렌더링한 마을 그림과 이름표. 잠겨 있으면 흐린 색과 자물쇠. 마을 어디를 눌러도 된다.
 
+const Scenery := preload("res://scripts/scenery.gd")
 const World := preload("res://data/world_data.gd")
 const SIZE := Vector2(400, 310)          # 누를 수 있는 크기(이름표 포함)
 const LOCK := preload("res://assets/sprites/lock.svg")
@@ -37,6 +38,8 @@ func setup(village: Dictionary) -> void:
 	_picture.show_behind_parent = true
 	var fade := ShaderMaterial.new()
 	fade.shader = preload("res://scripts/locked.gdshader")
+	fade.set_shader_parameter("season", Scenery.dressing())
+	Scenery.theme_guard(fade, village.id)
 	_picture.material = fade
 	add_child(_picture)
 	_lock.texture = LOCK
