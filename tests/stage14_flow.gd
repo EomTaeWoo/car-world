@@ -153,6 +153,7 @@ func fuel() -> void:
 	var origin := m.get_global_transform_with_canvas()
 	await until(func() -> bool: return not m.busy, 4.0)
 	check(backdrop(m) == "gas.webp" and m.engine and m.steps.size() == 8, "주유: 주유소에 시동이 걸린 채 선다")
+	check(not main.veil.visible, "화면을 바꾸지 않을 때는 가림막을 그리지 않는다")
 	await shot("fuel_key")
 	tap(origin * m._pump(Vector3(0, -0.46, 2.0)))      # 순서와 다른 곳
 	await wait(0.3)

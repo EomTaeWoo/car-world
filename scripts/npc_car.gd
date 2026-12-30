@@ -96,7 +96,7 @@ func _process(delta: float) -> void:
 	face.mood = now
 	face.talking = Sound.talks(kind())
 	face.place(_sheet, Vector2(_sprite.hframes, 2), Vector2.ONE * CELL[_sheet], turn, CELL[_sheet] / VIEW, LIFT)
-	face.update(delta, get_global_transform_with_canvas().origin, _motion.lean * signf(heading.x), -1.0 if flip else 1.0, false)
+	face.update(delta, self, 640.0 / VIEW, _motion.lean * signf(heading.x), -1.0 if flip else 1.0, false)
 	if moving:
 		face.gaze = face.gaze.lerp(Vector2(-0.5, 0.0), minf(1.0, delta * 12.0))
 	_sprite.rotation = sin(_time * 11.0) * 0.012 if moving else 0.0

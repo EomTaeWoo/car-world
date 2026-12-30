@@ -121,7 +121,7 @@ func _process(delta: float) -> void:
 	face.mood = mood()
 	face.talking = is_mine() and Sound.talks("me")
 	face.place(_sheet, CELLS[_sheet], _sprite.texture.get_size() / CELLS[_sheet], _decor.turn, _decor.unit, _decor.lift)
-	face.update(delta, get_global_transform_with_canvas().origin, _motion.lean + tilt * 2.0, flip, speed > 0.0)
+	face.update(delta, self, BIG_UNIT if big else MAP_UNIT, _motion.lean + tilt * 2.0, flip, speed > 0.0)
 	ways_seen[way] = true
 	frames_seen[_sprite.frame if _sheet in ["big", "map"] else _sheet + str(_sprite.frame)] = true
 	_decor.roll = _roll

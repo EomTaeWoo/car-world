@@ -99,6 +99,7 @@ func place(sheet: String, cells: Vector2, cell: Vector2, turn: float, unit: floa
 	other = spot.call(Vector3(c[0], c[1], c[2]))
 	_send("cheeks", Vector4(left.x, left.y, other.x, other.y))
 	_send("reach", unit / cell.x)
+	_send("ear_size", 1.0 / pow(0.24 * unit / cell.x, 2.0))
 
 
 static func _project(v: Vector3, turn: float, tilt: float) -> Vector2:
@@ -106,15 +107,18 @@ static func _project(v: Vector3, turn: float, tilt: float) -> Vector2:
 	return Vector2(v.x * cos(turn) - v.y * sin(turn), -(v.z * cos(tilt) + y * sin(tilt)))
 
 
-## 매 프레임 부른다. at은 자동차의 화면 자리, push는 이번 프레임에 몸이 쏠린 정도, side는 그림을 뒤집었으면 -1
-func update(delta: float, at: Vector2, push: float, side := 1.0, ahead := false) -> void:
+## 매 프레임 부른다. on은 자동차, unit은 화면에서 모델 1단위의 px, push는 이번 프레임에 몸이 쏠린 정도, side는 그림을 뒤집었으면 -1
+func update(delta: float, on: CanvasItem, unit: float, push: float, side := 1.0, ahead := false) -> void:
 	_time += delta
 	var goal: Dictionary = Data.MOODS[mood]
 	var step := minf(1.0, delta * Data.MORPH)
 	for key: String in now:
 		now[key] = goal[key] if absf(goal[key] - now[key]) < 0.004 else lerpf(now[key], goal[key], step)      # 다 왔으면 더 보내지 않는다
 	_blinking(delta)
-	_looking(delta, at, side, ahead)
+	var spot := on.get_global_transform_with_canvas()
+	_looking(delta, spot.origin, side, ahead)
+	var shown := unit * spot.y.length() * on.get_viewport().get_final_transform().get_scale().y
+	_send("dot_size", snappedf(clampf(1.6 / maxf(shown, 1.0), 0.004, 0.1), 0.001))
 	# 안테나는 용수철처럼 흔들리고, 옆거울은 기쁘거나 놀라면 쫑긋, 졸리면 처진다
 	_swing += (-push * 420.0 - antenna * 160.0 - _swing * 5.0) * minf(delta, 0.033)
 	antenna = clampf(antenna + _swing * minf(delta, 0.033), -1.0, 1.0)

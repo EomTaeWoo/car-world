@@ -201,12 +201,14 @@ func _switch(where: String, make: Callable) -> void:
 	if switching:
 		return
 	switching = true
+	veil.show()
 	veil.mouse_filter = Control.MOUSE_FILTER_STOP      # 바뀌는 동안 눌러도 아무 일 없게
 	await create_tween().tween_property(veil, "color:a", 1.0, FADE).finished
 	screen.queue_free()
 	_show(where, make.call())
 	await create_tween().tween_property(veil, "color:a", 0.0, FADE).finished
 	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	veil.hide()                          # 투명해도 화면 전체를 그리므로 숨긴다
 	switching = false
 
 
