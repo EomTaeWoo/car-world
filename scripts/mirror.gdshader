@@ -1,7 +1,6 @@
 shader_type canvas_item;
 // 웅덩이에 비친 그림: 웅덩이(타원) 안에서만 보이고, 물결에 살짝 흔들린다. mask와 paint는 자동차 색(car_paint.gdshader와 같다)
-uniform vec3 pools[8];                   // 가운데 x, y, 가로 반지름(무대 좌표). 세로는 절반보다 조금 납작하다
-uniform int many = 0;
+uniform vec3 pool;                       // 가운데 x, y, 가로 반지름(무대 좌표). 세로는 절반보다 조금 납작하다
 uniform float strength = 0.5;
 uniform bool painted = false;
 uniform sampler2D mask : filter_linear_mipmap;
@@ -14,11 +13,7 @@ void vertex() {
 }
 
 void fragment() {
-	float inside = 0.0;
-	for (int i = 0; i < many; i++) {
-		float far = length((spot - pools[i].xy) / vec2(pools[i].z, pools[i].z * 0.44));
-		inside = max(inside, 1.0 - smoothstep(0.8, 0.97, far));
-	}
+	float inside = 1.0 - smoothstep(0.8, 0.97, length((spot - pool.xy) / vec2(pool.z, pool.z * 0.44)));
 	vec2 at = UV + vec2(sin(spot.y * 0.11 + TIME * 1.8) * 2.2, 0.0) * TEXTURE_PIXEL_SIZE;
 	vec4 c = texture(TEXTURE, at);
 	if (painted) {

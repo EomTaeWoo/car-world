@@ -67,7 +67,7 @@ func village(id: String) -> void:
 	await until(func() -> bool: return main.in_village() and not main.switching and main.screen.village.id == id, 4.0)
 	await wait(1.4)
 	var s: Scenery = main.screen.get_children().filter(func(n: Node) -> bool: return n is Scenery)[0]
-	var ok: bool = main.screen.stage.modulate == Color(air.tint) and s.air.get_child_count() == (3 if air.rays > 0 else 2)
+	var ok: bool = main.screen.stage.modulate == Color(air.tint) and s.air.get_child_count() == 2 + (1 if air.rays > 0 else 0) + (1 if s.splash else 0)
 	ok = ok and s.air.get_index() > main.screen.stage.get_index() and s.air.get_index() < main.screen.cards.values()[0].get_index()
 	await shot("village_" + id)
 	var meadow := s.meadow.multimesh.instance_count
@@ -79,7 +79,7 @@ func village(id: String) -> void:
 	s = main.screen.scenery
 	ok = ok and glows(main.screen.stage) == (14 if air.lamps > 0.0 else 0)
 	check(ok, "%s: %s 빛, 불빛 %d개, 햇살 %d줄기" % [id, air.time, glows(main.screen.stage), air.rays])
-	fine = fine and planted_right(s.meadow, "lane") and s.count() <= Scenery.Data.MOST and s.forest.multimesh.instance_count <= Light.FOREST_MOST
+	fine = fine and planted_right(s.meadow, "lane") and s.count() <= Scenery.Data.MOST
 	fine = fine and s.meadow.multimesh.instance_count > 100 and s.meadow.multimesh.instance_count <= Light.MEADOW_MOST and meadow > 100
 	check(fine, "%s: 꽃과 풀 %d·%d포기를 길이 아닌 곳에만, 그리기 호출 한 번으로 / 움직이는 그림 %d개" % [id, meadow, s.meadow.multimesh.instance_count, s.count()])
 	await shot("lane_" + id)
