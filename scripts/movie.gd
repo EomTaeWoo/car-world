@@ -14,6 +14,7 @@ const FONT := preload("res://assets/fonts/Pretendard-SemiBold.otf")
 const TRACK := preload("res://assets/sprites/track.webp")
 const Scenery := preload("res://scripts/scenery.gd")
 const HILLS := preload("res://assets/sprites/track_hills.webp")
+const DOT := preload("res://assets/sprites/dot.svg")
 const SCREEN := Rect2(400, 165, 1120, 630)
 const PERIOD := 2400.0
 const FADE := 0.35
@@ -227,7 +228,7 @@ func _draw_curtain() -> void:
 	RenderingServer.canvas_item_add_triangle_array(_drape.get_canvas_item(), order, points, colors)
 	for i in 14:                         # 위에 늘어진 장식
 		var x := SCREEN.position.x - 14.0 + (i + 0.5) * (SCREEN.size.x + 28.0) / 14.0
-		_drape.draw_circle(Vector2(x, SCREEN.position.y - 10.0), 41.0, Color("c93234") if i % 2 else Color("e0463f"), true, -1.0, true)
+		_drape.draw_texture_rect(DOT, Rect2(x - 43.0, SCREEN.position.y - 53.0, 86, 86), false, Color("c93234") if i % 2 else Color("e0463f"))
 	_drape.draw_rect(Rect2(SCREEN.position - Vector2(16, 60), Vector2(SCREEN.size.x + 32.0, 50.0)), Color("ffc93d"))
 
 

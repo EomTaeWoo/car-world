@@ -3,6 +3,7 @@ extends "res://scripts/mission_steps.gd"
 ## → 반짝이며 나오기. 문지르기 어려우면 톡톡 눌러도 되고, 키보드는 Space로 하나씩 닦는다.
 
 const BRUSH := preload("res://assets/sprites/brush.webp")
+const MUD := preload("res://assets/sprites/dirt.svg")
 const STOP := Vector2(830, 840)
 const CAR_SCALE := 1.15
 const ARCH_SCALE := CAR_SCALE * 640.0 / 3.7 / 187.5
@@ -44,9 +45,11 @@ func _build() -> void:
 	say_lean = 10.0
 	for i in DIRT.size():
 		dirt.append(1.0)
-	for part: Array in [[_back, preload("res://assets/sprites/arch_back.webp")], [_front, preload("res://assets/sprites/arch_front.webp")]]:
+	for part: Array in [[_back, preload("res://assets/sprites/arch_back.webp"), Rect2(147, 20, 624, 636)], [_front, preload("res://assets/sprites/arch_front.webp"), Rect2(129, 294, 218, 574)]]:
 		part[0].texture = part[1]
-		part[0].offset = Vector2(0, -1.6 * cos(PI / 6.0) * 187.5)
+		part[0].region_enabled = true    # 빈 둘레는 그리지 않는다
+		part[0].region_rect = part[2]
+		part[0].offset = part[2].get_center() - part[1].get_size() / 2.0 + Vector2(0, -1.6 * cos(PI / 6.0) * 187.5)
 		part[0].scale = Vector2.ONE * ARCH_SCALE
 	add_child(_back)
 	_car.scale = Vector2(CAR_SCALE, CAR_SCALE)
@@ -235,9 +238,9 @@ func _draw_paper() -> void:
 		if dirt[i] <= 0.0:
 			continue
 		var at := _car.where(DIRT[i]) if step <= 0 or _spots.is_empty() else STOP + _spots[i]
-		for k in 5:                      # 얼룩 하나는 동그라미 다섯 개
-			var side := Vector2.from_angle(k * TAU / 5.0 + i) * 21.0
-			_paper.draw_circle(at + side, (26.0 - k * 2.0) * (0.45 + dirt[i] * 0.55), Color(0.5, 0.36, 0.22, 0.7 * dirt[i] + 0.1), true, -1.0, true)
+		_paper.draw_set_transform(at, i, Vector2.ONE * (0.55 + dirt[i] * 0.45))
+		_paper.draw_texture_rect(MUD, Rect2(-64, -64, 128, 128), false, Color(1, 1, 1, 0.85 * dirt[i] + 0.15))
+	_paper.draw_set_transform(Vector2.ZERO)
 	var down := (1.0 - _fade) * 200.0
 	for look: Array in [[6, Color(0.93, 0.98, 1.0, 0.85 * _fade)], [3, Color(1, 1, 1, _fade)]]:      # 하얀 거품, 그 위에 무지갯빛 테두리
 		for f in foam:

@@ -6,7 +6,7 @@ extends RefCounted
 const Data := preload("res://data/face_data.gd")
 const SHAPES := preload("res://data/car_shapes.json")
 const World := preload("res://data/world_data.gd")
-const TRIMS := preload("res://data/trims.json")
+const TRIMS := preload("res://data/car_trims.json")
 const SHADER := preload("res://scripts/car_paint.gdshader")
 
 static var touched := Vector2.INF        # 아이가 마지막으로 누른 화면 자리와 때

@@ -74,11 +74,13 @@ func alive() -> void:
 	add_child(npc)
 	var blinked := false
 	var looked := {}
-	for i in 420:
+	for i in 3000:                       # 언제 어디를 볼지는 무작위라, 다 볼 때까지 넉넉히 기다린다
+		if blinked and looked.size() >= 4:
+			break
 		await get_tree().process_frame
 		blinked = blinked or car.face.blink > 0.9
 		looked[Vector2i((car.face.gaze * 4.0).round())] = true
-	check(blinked and looked.size() >= 3, "눈을 깜박이고 여기저기를 본다(%d곳)" % looked.size())
+	check(blinked and looked.size() >= 4, "눈을 깜박이고 여기저기를 본다(%d곳)" % looked.size())
 	tap(Vector2(200, 600))
 	await wait(0.5)
 	var left: float = car.face.gaze.x

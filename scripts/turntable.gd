@@ -3,6 +3,8 @@ extends Node2D
 
 const Car := preload("res://scripts/car.gd")
 const Iso := preload("res://scripts/iso.gd")
+const PLATE := preload("res://assets/sprites/turntable.svg")
+const DOT := preload("res://assets/sprites/dot.svg")
 const SIZE := Vector2(296, 148)
 const TALL := 30.0
 const LAMPS := 16
@@ -37,25 +39,18 @@ func spin(car: Car) -> void:
 	car.wobble(0.07)
 
 
+## 멈춰 있는 판은 그림 한 장, 도는 부챗살과 전구는 한 번에 그린다
 func _draw() -> void:
-	_plate(Vector2(0, TALL + 10.0), 1.06, Color(0.25, 0.15, 0.35, 0.18))
-	_plate(Vector2(0, TALL), 1.0, Color("8a3fd0"))
-	draw_rect(Rect2(-SIZE.x, 0, SIZE.x * 2.0, TALL), Color("8a3fd0"))
-	_plate(Vector2.ZERO, 1.0, Color("c79bf2"))
-	_plate(Vector2.ZERO, 0.93, Color("f6ecff"))
+	draw_texture_rect(PLATE, Rect2(-320, -168, 640, 376), false)
+	var points := PackedVector2Array([Vector2.ZERO])
+	var faces := PackedInt32Array()
 	for i in 8:                          # 도는 것이 보이게 부챗살 무늬
-		var a := _angle + i * TAU / 8.0
-		var fan := PackedVector2Array([Vector2.ZERO])
 		for k in 5:
-			fan.append(Vector2.from_angle(a + k * TAU / 64.0) * SIZE * 0.9)
-		draw_colored_polygon(fan, Color("e6d2fa"))
+			points.append(Vector2.from_angle(_angle + i * TAU / 8.0 + k * TAU / 64.0) * SIZE * 0.9)
+			if k > 0:
+				faces.append_array([0, points.size() - 2, points.size() - 1])
+	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), faces, points, PackedColorArray([Color("e6d2fa")]))
 	for i in LAMPS:                      # 앞쪽 옆면의 전구
 		var a := fposmod(_angle + i * TAU / LAMPS, TAU)
 		if a < PI:
-			draw_circle(Vector2.from_angle(a) * SIZE + Vector2(0, TALL * 0.5), 8.0, Color("ffe27a") if i % 2 else Color.WHITE, true, -1.0, true)
-
-
-func _plate(at: Vector2, big: float, color: Color) -> void:
-	draw_set_transform(at, 0.0, Vector2(1.0, SIZE.y / SIZE.x))
-	draw_circle(Vector2.ZERO, SIZE.x * big, color, true, -1.0, true)
-	draw_set_transform(Vector2.ZERO)
+			draw_texture_rect(DOT, Rect2(Vector2.from_angle(a) * SIZE + Vector2(-8.5, TALL * 0.5 - 8.5), Vector2(17, 17)), false, Color("ffe27a") if i % 2 else Color.WHITE)
