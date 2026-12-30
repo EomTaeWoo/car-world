@@ -166,5 +166,5 @@ func race() -> void:
 		await wait(0.1)
 	var fast: float = m._blur.get_shader_parameter("amount")
 	check(still == 0.0 and fast > 0.25 and fast <= Light.BLUR_MOST, "서 있으면 또렷하고 빨리 달리면 배경이 옆으로 흐른다(흐림 %.0f%%)" % (fast * 100.0))
-	check(m._tiles.all(func(t: Sprite2D) -> bool: return t.material == m._blur) and m.car.material == null and m.friends[0]._sprite.material == null, "자동차와 친구들은 흐려지지 않는다")
+	check(m._tiles.all(func(t: Sprite2D) -> bool: return t.material == m._blur) and m.car.material == null and m.friends[0]._sprite.material == m.friends[0].face.material, "자동차와 친구들은 흐려지지 않는다")
 	await shot("race")

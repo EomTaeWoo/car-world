@@ -43,6 +43,7 @@ func choose(id: String) -> void:
 	bubble.dismiss()
 	Burst.fire(self, STAND - Vector2(0, 260), 18)
 	car.cheer()
+	table.spin(car)
 
 
 func _refresh() -> void:

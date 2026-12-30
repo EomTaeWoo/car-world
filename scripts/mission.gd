@@ -39,7 +39,7 @@ func _backdrop() -> void:
 	room.texture = preload("res://assets/sprites/room.webp")
 	room.position = World.SIZE / 2.0
 	add_child(room)
-	add_child(Rays.new([[Vector2(480, 330), Vector2(830, 960), 60.0, 190.0], [Vector2(1440, 330), Vector2(1090, 960), 60.0, 190.0]]))      # 창문에서 바닥으로 드는 햇살
+	add_child(Rays.new([[Vector2(425, 360), Vector2(800, 960), 40.0, 190.0]]))      # 창문에서 바닥으로 드는 햇살
 
 
 ## 자식이 채운다: 안내자보다 뒤에 놓일 것들

@@ -6,6 +6,7 @@ signal paid(amount: int, at: Vector2)    # 코인을 냈다. at은 코인이 날
 signal village_opened                    # 새 마을이 열려 월드맵으로 간다
 signal earn_chosen(village: String)      # 코인을 벌러 미션 마을로 간다
 
+const Turntable := preload("res://scripts/turntable.gd")
 const Cars := preload("res://data/car_data.gd")
 const ShopCard := preload("res://scripts/shop_card.gd")
 const COIN := preload("res://assets/sprites/coin.svg")
@@ -16,7 +17,18 @@ var car := Car.new(true)
 var buy_button := ShopCard.new(null, Vector2(150, 885), Vector2(310, 160))
 var earn_button := PictureButton.new(null, Vector2(490, 885), Vector2(310, 160))
 var cards := {}
+var table: Turntable                     # 자동차가 올라선 회전 플랫폼(튜닝마을)
 var busy := false                        # 사는 연출 중
+
+
+func _backdrop() -> void:
+	var room := Sprite2D.new()
+	room.texture = preload("res://assets/sprites/showroom.webp")
+	room.position = World.SIZE / 2.0
+	add_child(room)
+	add_child(Rays.new([[Vector2(300, 330), Vector2(420, 800), 40.0, 250.0], [Vector2(730, 160), Vector2(540, 800), 40.0, 250.0]]))      # 천장 조명이 자동차를 비춘다
+	table = Turntable.new()
+	table.position = STAND + Vector2(0, 4)
 
 
 func _build() -> void:
@@ -26,6 +38,8 @@ func _build() -> void:
 	say_at = Vector2(150, 520)
 	say_lean = 190.0
 	_behind_car()
+	if table:
+		add_child(table)
 	car.position = STAND
 	add_child(car)
 	buy_button.price_color = Color.WHITE

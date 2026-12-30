@@ -85,43 +85,42 @@ func layered(id: String) -> int:
 
 func tire() -> void:
 	var m: Node2D = await go("garage", "tire")
-	await until(func() -> bool: return not m._busy, 5.0)
-	m.choose(m.choices.filter(func(b: Control) -> bool: return b.get_meta("shape") == m.target)[0])
 	var lift := 0.0
 	var flat := 1.0
-	var bolts := false
-	for i in 105:
+	await play_steps("tighten")
+	lift = m.up
+	await shot("tire")
+	await play_steps("down")
+	tap(m.get_global_transform_with_canvas() * m.spot())
+	for i in 110:
 		await get_tree().process_frame
-		lift = maxf(lift, m._lift)
-		flat = maxf(flat, m._car.scale.x / m.CAR_SCALE)
-		if m._bolts > 0.0 and m._bolts < 0.6 and not bolts:
-			bolts = true
-			await shot("tire")
-	check(lift >= m.LIFT and bolts and flat > 1.05 and flat < 1.2 and layered("bolts") == 1, "타이어: 자동차가 들썩(%.0fpx), 볼트를 조이고, 내려앉아 출렁(%.0f%%)" % [lift, (flat - 1.0) * 100.0])
-	check(m.sparks.seen.get("shine", 0) > 5 and m._lift == 0.0, "타이어: 끼운 자리가 반짝이고 자동차는 제자리에 선다")
+		flat = maxf(flat, 1.0 + absf(m._car.form))
+	check(lift >= Data.LIFT_HEIGHT and flat > 1.05 and flat < 1.2 and layered("bolts") == 8, "타이어: 리프트가 %.0fpx 올라가고, 볼트를 풀고 조이고, 내려앉아 출렁(%.0f%%)" % [lift, (flat - 1.0) * 100.0])
+	check(m.sparks.seen.get("shine", 0) > 5 and m.up == 0.0, "타이어: 끼운 자리가 반짝이고 자동차는 제자리에 선다")
 
 
 func fuel() -> void:
 	var m: Node2D = await go("garage", "fuel")
-	await until(func() -> bool: return m._ready_to_fill, 4.0)
-	touch(center(m.button), true)
+	await play_steps("fill")
+	var at: Vector2 = m.get_global_transform_with_canvas() * m.spot()
+	touch(at, true)
 	await wait(1.6)
 	var round_belly: float = m._car.form
 	await shot("fuel")
 	await wait(1.9)
-	touch(center(m.button), false)
-	check(m.sparks.seen.get("soap", 0) > 15 and absf(round_belly) > 0.0 and layered("full") == 1 and m.sparks.seen.has("star"), "기름: 거품이 보글보글, 가득 차면 별과 겹소리로 축하")
+	touch(at, false)
+	check(m.sparks.seen.get("soap", 0) >= 10 and absf(round_belly) > 0.0 and layered("full") == 1 and m.sparks.seen.has("star"), "기름: 거품이 보글보글, 가득 차면 별과 겹소리로 축하")
 	await shot("fuel_full")
 
 
 func wash() -> void:
 	var m: Node2D = await go("garage", "wash")
-	await until(func() -> bool: return m._ready_to_wash, 4.0)
+	await play_steps("brush")
 	var origin: Transform2D = m.get_global_transform_with_canvas()
 	var sway := 0.0
 	for i in m.DIRT.size():
-		var at: Vector2 = m.STOP + m.DIRT[i]
-		while m.dirt[i] > 0.0 and m._ready_to_wash:
+		var at: Vector2 = m.STOP + m._spots[i]
+		while m.dirt[i] > 0.0 and m._scrubbing():
 			touch(origin * at, true)
 			await get_tree().process_frame
 			sway = maxf(sway, m._car.sway)
@@ -131,10 +130,11 @@ func wash() -> void:
 			await wait(0.12)
 			await shot("wash")
 	check(sway > 0.5 and layered("clean") >= 8 and m.sparks.seen.get("shine", 0) >= 16 and m.sparks.seen.get("drop", 0) > 5, "세차: 물방울과 거품, 닦인 자리마다 반짝, 자동차는 기분 좋게 흔들린다")
+	tap(origin * m.spot())
 	await wait(0.7)
 	await shot("rinse")
-	await until(func() -> bool: return m.done, 5.0)
-	check(layered("rinse") == 1, "세차: 물소리와 거품 소리가 겹친다")
+	await play_steps()
+	check(layered("rinse") == 2, "세차: 물소리와 거품 소리가 겹친다")
 	await wait(1.5)
 	check(layered("party") == 1 and Sound._crowd.all(func(p: AudioStreamPlayer) -> bool: return p.playing), "미션을 마치면 팡파르와 함께 친구들이 외친다")
 	await shot("party")

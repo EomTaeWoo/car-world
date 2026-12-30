@@ -128,8 +128,13 @@ func _process(delta: float) -> void:
 func _draw_glow(on: Node2D, index: int) -> void:
 	# 지나온 신호등은 초록, 아직 먼 신호등은 빨강
 	var lit := light if index == stop_index else ("green" if index < stop_index else "red")
+	draw_lamp(on, lit, _time)
+
+
+## 켜진 등 하나. 신호등 그림의 땅 자리가 원점
+static func draw_lamp(on: CanvasItem, lit: String, time: float) -> void:
 	var at := Vector2(0, -LAMPS[lit] + 6.0)
-	var beat := 1.0 + sin(_time * 6.0) * 0.06
+	var beat := 1.0 + sin(time * 6.0) * 0.06
 	for ring in 4:
 		on.draw_circle(at, (100.0 - ring * 12.0) * beat, Color(GLOW[lit], 0.13), true, -1.0, true)
 	on.draw_circle(at, 55.0, GLOW[lit], true, -1.0, true)

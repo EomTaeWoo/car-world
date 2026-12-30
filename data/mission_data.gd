@@ -31,21 +31,29 @@ const FIRST_STICKERS := 1           # 별 스티커는 업적이라 미션마다
 const AGAIN_COINS := 3              # 다시 했을 때
 const PARTY_TIME := 3.0             # 축하 연출을 보여 주는 시간(초)
 
-## 타이어: 차례마다 보기 개수
-const TIRE_CHOICES: Array[int] = [2, 3, 4]
-const TIRES: Array[String] = ["star", "heart", "circle", "square", "triangle", "flower"]
+## 정비소마을 미션은 실제 순서대로 한 단계씩 진행한다(scripts/mission_steps.gd).
+## 누른 곳이 할 일 자리에서 이만큼 안이면 맞게 누른 것(px), 가만히 있으면 다시 알려 주는 시간(초), 같은 안내를 되풀이하지 않는 시간(초)
+const STEP_REACH := 190.0
+const STEP_REMIND := 7.0
+const STEP_QUIET := 1.2
 
-## 기름: 가득(1.0)까지 누르고 있는 시간, 한 번 톡 눌렀을 때 최소로 차는 양, 다 찬 것으로 치는 초록 칸의 시작
+## 타이어: 볼트를 조이는 순서(십자, 위에서부터 시계 방향으로 0~3), 새 타이어 보기 개수
+const BOLT_CROSS: Array[int] = [0, 2, 1, 3]
+const TIRE_CHOICES := 3
+const TIRES: Array[String] = ["star", "heart", "circle", "square", "triangle", "flower"]
+const LIFT_HEIGHT := 130.0          # 리프트가 올라가는 높이(px)
+const LIFT_TIME := 1.1
+
+## 기름: 가득까지 누르고 있는 시간(초), 한 번 톡 눌렀을 때 최소로 차는 양(0~1), 가득 찼을 때의 숫자
 const FUEL_TIME := 3.0
-const FUEL_TAP := 0.1
-const FUEL_GREEN := 0.75
-const FUEL_CARS := 2
+const FUEL_TAP := 0.12
+const FUEL_LITERS := 20
 
 ## 세차: 때 하나를 지우는 데 문지를 거리(px), 스펀지가 닿는 거리(px), 톡 눌렀을 때 지워지는 양
 const WASH_RUB := 260.0
 const WASH_REACH := 105.0
 const WASH_TAP := 0.35
-const WASH_RINSE := 1.6             # 물로 헹구는 시간(초)
+const WASH_PASS := 2.2              # 세차기가 자동차를 한 번 훑는 시간(초)
 
 
 ## 달리기: 결승선까지 거리(px), 한 번 누를 때 붙는 속도, 최고 속도(px/초), 속도가 줄어드는 빠르기, 안내를 다시 띄우는 시간(초)

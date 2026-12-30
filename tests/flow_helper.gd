@@ -107,6 +107,41 @@ func visit(id: String) -> void:
 	await wait(1.6)
 
 
+## 정비소마을 미션을 단계마다 실제로 눌러 진행한다. stop 단계가 되면 하지 않고 돌아온다
+func play_steps(stop := "") -> void:
+	var m: Node2D = main.screen
+	var origin := m.get_global_transform_with_canvas()
+	while not m.done:
+		await until(func() -> bool: return m.done or not m.busy, 9.0)
+		if m.done or m.now().id == stop:
+			return
+		match m.now().id:
+			"new":
+				for b: Button in m.choices.duplicate():
+					if b.get_meta("shape") == m.target:
+						tap(center(b))
+			"fill":
+				touch(origin * m.spot(), true)
+				await until(func() -> bool: return m.level >= 1.0, Data.FUEL_TIME + 0.5)
+				touch(origin * m.spot(), false)
+			"brush":
+				await rub(m)
+			_:
+				tap(origin * m.spot())
+		await get_tree().process_frame
+
+
+## 때를 손가락으로 문질러 지운다. until_left개가 남으면 멈춘다
+func rub(m: Node2D, until_left := 0) -> void:
+	var origin := m.get_global_transform_with_canvas()
+	touch(origin * m.STOP, true)
+	for i in m.DIRT.size() - until_left:
+		for k in 14:
+			drag(origin * (m.STOP + m._spots[i] + Vector2(70 if k % 2 else -70, 0)))
+			await get_tree().process_frame
+	touch(origin * m.STOP, false)
+
+
 func finish_test() -> void:
 	check(Sound.unspoken.is_empty(), "말풍선 문장마다 음성이 있다 %s" % str(Sound.unspoken))
 	SaveStore.write("")

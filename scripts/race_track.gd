@@ -8,6 +8,8 @@ const GATE := preload("res://assets/sprites/gate.webp")
 const PERIOD := 2400.0                   # 트랙 그림 한 장의 폭
 const Scenery := preload("res://scripts/scenery.gd")
 const Light := preload("res://data/light_data.gd")
+const Podium := preload("res://scripts/podium.gd")
+const PODIUM_AT := Vector2(960, 930)
 const BLUR := preload("res://scripts/speed_blur.gdshader")
 const HILLS_SEEN := 410.0
 const HILL_DRIFT := 0.25                 # 먼 언덕은 천천히 흐른다
@@ -30,6 +32,8 @@ var _hills: Array[Sprite2D] = []
 var _blur := ShaderMaterial.new()        # 달리는 동안 트랙만 옆으로 흐리다. 자동차와 천천히 흐르는 먼 언덕은 또렷하다
 var _gate := Sprite2D.new()
 var _marks := Node2D.new()               # 도로 위 결승선 무늬
+var _grid := Node2D.new()                # 도로 위 출발 그리드
+var podium: Podium
 
 
 func _backdrop() -> void:
@@ -44,6 +48,8 @@ func _backdrop() -> void:
 		_tiles.append(_strip(TRACK, 0.0, _blur))
 	_marks.draw.connect(_draw_marks)
 	add_child(_marks)
+	_grid.draw.connect(_draw_grid)
+	add_child(_grid)
 	_gate.texture = GATE
 	_gate.offset = Vector2(0, -346)
 	_gate.scale = Vector2(0.9, 0.9)
@@ -96,6 +102,10 @@ func scroll() -> void:
 		_hills[i].position.x = -fposmod(place * HILL_DRIFT, PERIOD) + (i - 1) * PERIOD
 	_gate.position = Vector2(screen_x(finish), 652)
 	_marks.position.x = screen_x(finish)
+	_grid.position.x = screen_x(0.0)
+	_grid.visible = place < 1600.0
+	if absf(_marks.position.x - 960.0) < 1500.0:
+		_marks.queue_redraw()
 	_blur.set_shader_parameter("amount", blur_at(velocity))
 	car.speed = velocity
 	car.trail = trail_at(velocity)
@@ -144,8 +154,43 @@ func party() -> void:
 	for friend in friends:
 		friend.moving = false
 		friend.cheer()
-	await wait(1.1)
+	await wait(0.6)
+	await _climb()
 	complete()
+
+
+## 시상대가 올라오고 다 같이 올라선다. 내가 가운데
+func _climb() -> void:
+	podium = Podium.new()
+	podium.position = PODIUM_AT + Vector2(0, 620)
+	podium.z_index = 5
+	add_child(podium)
+	var team: Array[Node2D] = [car]
+	team.append_array(friends)
+	if team.size() < Podium.TOPS.size():
+		team.append(guide)
+	Sound.layer("lift_up")
+	await create_tween().tween_property(podium, "position", PODIUM_AT, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).finished
+	say_at = Vector2(330, 470)
+	say(preload("res://assets/sprites/star.svg"), "모두 멋지게 달렸어요!")
+	for i in team.size():
+		var one := team[i]
+		one.z_index = 7 if i == 0 else 6
+		var from := one.position
+		var to := PODIUM_AT + Podium.top(i)
+		var big := one.scale
+		create_tween().tween_method(func(t: float) -> void:
+			one.position = from.lerp(to, t) - Vector2(0, sin(t * PI) * 170.0)
+			one.scale = big.lerp(Vector2(0.66, 0.66), t)
+		, 0.0, 1.0, 0.5).set_trans(Tween.TRANS_SINE)
+		await wait(0.12)
+	await wait(0.45)
+	Sound.layer("land")
+	for one in team:
+		one.cheer()
+	Burst.fire(self, PODIUM_AT - Vector2(0, 520), 40, 900.0)
+	sparks.spray("star", PODIUM_AT - Vector2(0, 420), 12, 260.0)
+	await wait(1.3)
 
 
 func _strip(texture: Texture2D, top: float, blur: ShaderMaterial = null) -> Sprite2D:
@@ -168,3 +213,14 @@ func _draw_marks() -> void:
 	for i in 3:
 		for j in 9:
 			_marks.draw_rect(Rect2(-60 + i * 40, 664 + j * 40.6, 40, 40.6), Color("35333f") if (i + j) % 2 else Color.WHITE)
+	# 깃발을 흔들며 맞아 준다
+	Podium.wave(_marks, Vector2(-190, 690), 300.0, Time.get_ticks_msec() / 1000.0, -1.0)
+
+
+## 출발 그리드: 차선마다 어긋난 하얀 자리와 출발선
+func _draw_grid() -> void:
+	for i in LANES.size():
+		var x := 210.0 + i * 26.0
+		var y := LANES[i] + 6.0
+		_grid.draw_polyline(PackedVector2Array([Vector2(x - 70, y - 52), Vector2(x, y - 52), Vector2(x, y + 44), Vector2(x - 70, y + 44)]), Color(1, 1, 1, 0.92), 10.0)
+	_grid.draw_rect(Rect2(300, 664, 16, 366), Color(1, 1, 1, 0.92))

@@ -1,30 +1,127 @@
 shader_type canvas_item;
-// 회색으로 그린 차체에 자동차 색을 입힌다. mask의 흰 곳이 차체다.
+// 자동차에 색과 얼굴을 입힌다. mask의 빨강은 차체, 초록은 앞유리와 챙(눈과 눈썹), 파랑은 그릴(입) 자리다.
 // 차체의 밝은 회색(base)이 제 색이 되고, 그보다 밝게 비친 곳(하늘과 해의 반사)은 색을 입히지 않고 흰 광택으로 남긴다.
+// 얼굴은 scripts/car_face.gd가 보내는 수치로 그린다. 길이의 단위는 3D 모델 단위이다.
 uniform sampler2D mask : filter_linear_mipmap;
 uniform vec4 paint : source_color = vec4(1.0);
-const float base = 0.72;
-// 간식을 먹을 때 볼 둘레를 부풀린다. 0이면 그대로다. 볼의 자리는 기쁜 얼굴 그림(3x2칸)의 칸 안 위치로, 자동차 종류가 달라도 같다
+uniform vec4 iris : source_color = vec4(0.25, 0.56, 0.84, 1.0);
+uniform float tinted = 1.0;               // 0이면 차체 색이 그림에 이미 있다(등장인물)
+uniform vec2 cells = vec2(3.0, 2.0);
+// 칸 안의 자리(0~1)를 앞유리와 그릴의 자리(가운데가 0, 오른쪽과 위가 양수)로 바꾸는 식
+uniform vec3 eyes_x; uniform vec3 eyes_y;
+uniform vec3 mouth_x; uniform vec3 mouth_y;
+uniform vec2 screen = vec2(0.7, 0.36);    // 앞유리와 그릴의 반폭, 반높이
+uniform vec2 grille = vec2(0.5, 0.2);
+uniform vec4 lids = vec4(0.0, 0.0, 1.0, 1.0);     // 윗꺼풀, 아랫꺼풀, 눈 크기, 눈동자 크기
+uniform vec2 look;
+uniform vec4 brow = vec4(0.0, 0.0, 0.0, 0.045);   // 높이, 기울기, 한쪽만 드는 정도, 굵기
+uniform vec4 lips = vec4(0.9, 0.2, 0.0, 0.7);     // 너비, 벌림, 동그란 정도, 입꼬리
+uniform vec2 extra = vec2(0.35, 0.0);             // 이, 한쪽 입꼬리
+uniform vec3 mast = vec3(0.5, 0.0, 1.0);          // 안테나 밑동과 길이(칸 안 비율)
+uniform vec4 mirrors; uniform vec4 cheeks;
+uniform float reach = 0.27;                       // 모델 1단위의 길이(칸 안 비율)
+uniform float bend = 0.0;
+uniform float perk = 0.0;
 uniform float cheek = 0.0;
-const vec2 cells = vec2(3.0, 2.0);
-const vec2 near_cheek = vec2(0.602, 0.758);
-const vec2 far_cheek = vec2(0.835, 0.65);
-const float cheek_size = 0.13;
+const float base = 0.72;
 
-vec2 puffed(vec2 uv) {
-	vec2 at = fract(uv * cells);
-	vec2 a = at - near_cheek;
-	vec2 b = at - far_cheek;
-	return uv - cheek * (a * (1.0 - smoothstep(0.0, cheek_size, length(a))) + b * (1.0 - smoothstep(0.0, cheek_size, length(b)))) / cells;
+float near(vec2 at, vec2 spot, float size) {
+	vec2 d = at - spot;
+	return max(0.0, 1.0 - dot(d, d) / (size * size));
+}
+
+float cover(float d, float soft) {        // 거리(안쪽이 음수) → 0~1. 가장자리는 화면 한 점만큼 부드럽다
+	return clamp(0.5 - d / soft, 0.0, 1.0);
+}
+
+float oval(vec2 p, vec2 r) {              // 타원까지의 거리(어림)
+	float k = length(p / r);
+	return (k - 1.0) * k / max(length(p / (r * r)), 0.001);
+}
+
+vec3 eye(vec3 under, vec2 p, vec3 skin, float soft) {
+	float side = p.x < 0.0 ? -1.0 : 1.0;
+	vec2 r = vec2(min(0.3, screen.x * 0.41), screen.y * 0.93) * lids.z;
+	vec2 q = vec2(p.x - side * (r.x + 0.02), p.y + 0.01);
+	float white = oval(q, r);
+	float in_eye = cover(white, soft);
+	vec3 c = mix(vec3(0.94, 0.97, 1.0), vec3(1.0), smoothstep(-r.y, r.y * 0.4, -q.y + 0.1));
+	vec2 e = q - look + vec2(side * 0.045, 0.0);
+	vec2 big = vec2(0.158, 0.19) * lids.w * (r.y / 0.335);
+	c = mix(c, iris.rgb * 0.72, cover(oval(e, big), soft));
+	c = mix(c, mix(iris.rgb, vec3(1.0), 0.22) , cover(oval(e + vec2(0.0, 0.02), big * 0.84), soft) * smoothstep(0.12, -0.16, e.y));
+	c = mix(c, vec3(0.09, 0.07, 0.12), cover(oval(e, big * 0.62), soft));
+	c = mix(c, vec3(1.0), cover(length(e - vec2(0.045, 0.075)) - 0.05 * lids.w, soft));
+	c = mix(c, vec3(1.0), 0.8 * cover(length(e + vec2(0.05, 0.07)) - 0.022, soft));
+	// 눈꺼풀: 위에서 내려오고, 웃으면 아래에서 볼록하게 올라온다
+	float top = mix(r.y * 1.1, -r.y * 0.62, lids.x) + 0.12 * (1.0 - q.x * q.x / (r.x * r.x)) * (0.45 - lids.x) - q.y;
+	float low = q.y - (mix(-r.y * 1.25, r.y * 0.62, lids.y) - 0.5 * (q.x * q.x) / r.x * lids.y);
+	float lid = max(-top, -low);
+	float shut = cover(-lid, soft);
+	c = mix(c, vec3(0.2, 0.14, 0.2), cover(abs(lid) - 0.02, soft) * step(0.02, max(lids.x, lids.y)));
+	c = mix(c, skin * (0.9 + 0.25 * q.y), shut * (1.0 - cover(abs(lid) - 0.02, soft)));
+	vec3 rim = mix(under, vec3(0.2, 0.2, 0.32), 0.55 * cover(white - 0.014, soft));      // 눈을 또렷하게 하는 가는 테두리
+	return mix(rim, c, in_eye);
+}
+
+vec3 brows(vec3 under, vec2 p, float soft) {
+	float side = p.x < 0.0 ? -1.0 : 1.0;
+	float x = abs(p.x) - screen.x * 0.44;
+	float y = p.y - screen.y - 0.06 - brow.x - (side > 0.0 ? brow.z : 0.0);
+	y += brow.y * x * 1.3 + x * x * 1.1;
+	float half_wide = screen.x * 0.27;
+	float d = length(vec2(max(abs(x) - half_wide, 0.0), y)) - brow.w * (1.0 - 0.35 * smoothstep(-half_wide, half_wide, x));
+	return mix(under, vec3(0.2, 0.14, 0.16), cover(d, soft));
+}
+
+vec3 mouth(vec3 under, vec2 p, float soft) {
+	float w = grille.x * 0.72 * lips.x;
+	float x = p.x / w;
+	float smile = lips.w * 0.12 + extra.y * 0.5 * p.x;
+	float tall = grille.y * mix(0.16, 1.5, lips.y);
+	// 웃는 입: 윗입술은 완만하고 아랫입술은 깊은 반달
+	float curve = smile * (x * x - 0.45) * 1.1;
+	float body = sqrt(max(0.0, 1.0 - x * x));
+	float upper = curve + tall * 0.18 * body + grille.y * 0.22;
+	float lower = curve - tall * 0.82 * body + grille.y * 0.22;
+	float moon = max(max(p.y - upper, lower - p.y) * 0.9, abs(p.x) - w);
+	float o = oval(p, vec2(w, max(0.03, tall * 0.55)));
+	float d = mix(moon, o, lips.z);
+	float inside = cover(d, soft);
+	vec3 c = vec3(0.36, 0.1, 0.15);
+	float bottom = mix(lower, -tall * 0.55, lips.z);
+	c = mix(c, vec3(1.0, 0.5, 0.56), cover(oval(p - vec2(0.02, bottom + tall * 0.12), vec2(w * 0.58, tall * 0.34 + 0.001)), soft));
+	float roof = mix(upper, tall * 0.55, lips.z);
+	c = mix(c, vec3(1.0), cover(roof - tall * 0.3 * extra.x - p.y, soft) * step(0.01, extra.x) * (1.0 - lips.z));
+	vec3 line = mix(under, vec3(0.28, 0.1, 0.14), cover(d - 0.022, soft));
+	return mix(line, c, inside);
 }
 
 void fragment() {
-	vec2 uv = UV;
-	if (cheek > 0.0) {
-		uv = puffed(UV);
-		COLOR = texture(TEXTURE, uv);
+	vec2 at = fract(UV * cells);
+	vec2 shift = vec2(0.0);
+	float high = clamp((mast.y - at.y) / mast.z, 0.0, 1.3);      // 안테나는 높은 곳일수록 많이 휜다
+	shift.x += bend * high * high * mast.z * step(abs(at.x - mast.x), 0.12);
+	float ear = max(near(at, mirrors.xy, 0.24 * reach), near(at, mirrors.zw, 0.24 * reach));
+	shift.y -= perk * reach * ear;
+	if (cheek > 0.0) {                    // 간식을 먹을 때 볼 둘레를 부풀린다
+		shift += cheek * ((at - cheeks.xy) * near(at, cheeks.xy, 0.42 * reach) + (at - cheeks.zw) * near(at, cheeks.zw, 0.42 * reach));
 	}
+	vec2 uv = UV - shift / cells;
+	COLOR = texture(TEXTURE, uv);
+	vec3 part = texture(mask, uv).rgb;
 	vec3 body = min(COLOR.rgb / base, vec3(1.05)) * paint.rgb;
 	float shine = smoothstep(0.86, 1.0, min(COLOR.r, min(COLOR.g, COLOR.b)));
-	COLOR.rgb = mix(COLOR.rgb, mix(body, vec3(1.0), shine * 0.85), texture(mask, uv).r);
+	COLOR.rgb = mix(COLOR.rgb, mix(body, vec3(1.0), shine * 0.85), part.r * tinted);
+	vec3 here = vec3(at - shift, 1.0);
+	if (part.g > 0.02) {
+		vec2 p = vec2(dot(here, eyes_x), dot(here, eyes_y));
+		float soft = max(length(fwidth(p)) * 0.8, 0.004);
+		vec3 c = brows(eye(COLOR.rgb, p, paint.rgb, soft), p, soft);
+		COLOR.rgb = mix(COLOR.rgb, c, part.g);
+	} else if (part.b > 0.02) {
+		vec2 p = vec2(dot(here, mouth_x), dot(here, mouth_y));
+		float soft = max(length(fwidth(p)) * 0.8, 0.004);
+		COLOR.rgb = mix(COLOR.rgb, mouth(COLOR.rgb, p, soft), part.b);
+	}
 }

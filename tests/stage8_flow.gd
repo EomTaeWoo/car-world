@@ -96,7 +96,7 @@ func race() -> void:
 	check(Sound._engine.playing and Sound._engine.volume_db > -30.0, "달리는 동안 엔진음이 난다")
 	var turned := {}
 	for i in 20:
-		turned[m.friends[0]._sprite.frame] = m.friends[0]._sprite.texture == m.friends[0]._run
+		turned[m.friends[0]._sprite.frame] = m.friends[0]._sheet == "big"
 		await get_tree().process_frame
 	check(turned.size() == 4 and turned.values().all(func(ok: bool) -> bool: return ok), "친구 자동차의 바퀴도 구른다")
 	await shot("race")

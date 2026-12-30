@@ -5,7 +5,7 @@ const Snacks := preload("res://data/snack_data.gd")
 const ALBUM := preload("res://assets/sprites/icon_album.svg")
 const CARD := Vector2(255, 375)
 const TRAY := Vector2(700, 800)          # 고른 간식이 놓이는 곳
-const MOUTH := Vector2(150, 0)         # 자동차 발밑에서 입까지
+const POPCORN := Vector2(690, 330)        # 배경의 팝콘 기계
 
 var chosen := ""
 var snack := Sprite2D.new()
@@ -62,6 +62,7 @@ func _show(id: String) -> void:
 	if id == "popcorn":                  # 팝콘이 통에서 톡톡 튄다
 		Sound.layer("pop")
 		sparks.spray("popcorn", TRAY - Vector2(0, 70), 7, 30.0)
+		sparks.spray("popcorn", POPCORN, 6, 40.0)      # 팝콘 기계에서도
 	offer(Snacks.find(id).price)
 	for other: String in cards:
 		cards[other].fill = Color("fff0b8") if other == id else Color.WHITE
@@ -81,7 +82,7 @@ func _buy() -> void:
 	paid.emit(price, TRAY)
 	await wait(0.8)
 	var bring := create_tween().set_parallel()
-	bring.tween_property(snack, "position", STAND + MOUTH, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	bring.tween_property(snack, "position", car.mouth(), 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
 	bring.tween_property(snack, "scale", Vector2(0.38, 0.38), 0.5)
 	await bring.finished
 	bites = 0
@@ -91,7 +92,7 @@ func _buy() -> void:
 		car.smile(0.44)
 		car.puff_cheeks(0.42)            # 볼이 볼록
 		car.wobble(0.07)
-		sparks.spray("popcorn" if chosen == "popcorn" else "crumb", STAND + MOUTH, 5 if chosen == "popcorn" else 9, 26.0)
+		sparks.spray("popcorn" if chosen == "popcorn" else "crumb", car.mouth(), 5 if chosen == "popcorn" else 9, 26.0)
 		var bite := create_tween()
 		bite.tween_property(snack, "scale", Vector2.ONE * 0.38 * (1.0 - float(i + 1) / Snacks.BITES), 0.16)
 		await wait(0.48)
@@ -99,7 +100,7 @@ func _buy() -> void:
 	car.cheer()
 	car.smile(1.8)
 	car.puff_cheeks(0.7)
-	sparks.spray("heart", STAND + MOUTH + Vector2(-20, -40), 12, 110.0, Vector2(60, 0))      # 입가에서 하트가 떠오른다
+	sparks.spray("heart", car.mouth() + Vector2(-20, -40), 12, 110.0, Vector2(60, 0))      # 입가에서 하트가 떠오른다
 	Burst.fire(self, STAND - Vector2(0, 260), 16)
 	_refresh()
 	say(ALBUM if result.first else preload("res://assets/sprites/heart.svg"), "도감에 붙였어요!" if result.first else "냠냠, 맛있어요!")

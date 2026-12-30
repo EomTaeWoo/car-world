@@ -72,7 +72,7 @@ func pictures() -> void:
 	var missing: Array[String] = []
 	var dull: Array[String] = []
 	for kind: String in ["car", "truck", "bus", "police", "fire", "sports", "camper"]:
-		for sheet in ["big", "map", "mood", "dir"]:
+		for sheet in ["big", "map", "dir"]:
 			for part in ["", "_mask"]:
 				if not ResourceLoader.exists("res://assets/sprites/%s_%s%s.webp" % [kind, sheet, part]):
 					missing.append("%s_%s%s" % [kind, sheet, part])
