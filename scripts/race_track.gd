@@ -244,7 +244,13 @@ func party() -> void:
 		friend.cheer()
 	await wait(0.6)
 	await _climb()
+	await _show_result()
 	complete()
+
+
+## 자식이 채운다: 시상대 다음, 보상을 받기 전에 보여 줄 것
+func _show_result() -> void:
+	pass
 
 
 ## 시상대에 서는 차례: 가운데, 왼쪽, 오른쪽. 겨루지 않는 게임에서는 내가 가운데

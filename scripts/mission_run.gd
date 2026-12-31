@@ -1,18 +1,24 @@
 extends "res://scripts/race_run.gd"
 ## 무지개 레이싱(유아 만화풍): 자동차 뒤에서 보며 세 차선의 길을 달린다. 자동차는 저절로 달리고, 왼쪽이나 오른쪽을 누르면 옆 차선으로 옮긴다.
-## 별 줄을 따라가면 장애물을 만나지 않는다. 부딪쳐도 장애물이 통통 튕겨 나가고 잠깐 느려질 뿐이다. 순위, 시간 제한, 게임 오버가 없다.
+## 별 줄을 따라가면 장애물을 만나지 않는다. 부딪쳐도 장애물이 통통 튕겨 나가고 잠깐 느려질 뿐이다. 번개를 먹으면 잠깐 아주 빨라진다.
+## Rush.LIMIT초 안에 들어오면 시간 랭킹(rank_board.gd)에 오른다. 시간이 다 되어도 끝나지 않고, 보상은 같다.
 
 const Rush := preload("res://data/rush_data.gd")
 const Glow := preload("res://scripts/glow.gd")
 const Road := preload("res://scripts/road_ahead.gd")
 const STEER := preload("res://assets/sprites/icon_steer.svg")
+const RankBoard := preload("res://scripts/rank_board.gd")
+const TIME_RACE := preload("res://assets/sprites/icon_time_race.svg")
+const CLOCK_ART := preload("res://assets/sprites/icon_clock.svg")
 const STAR := preload("res://assets/sprites/star.svg")
 const CELL := 384.0                      # 그림판(rush_props) 한 칸
 const CELL_FEET := 340.0
-const SIZES := {"star": 0.74, "rocks": 1.28, "tires": 1.28}
+const SIZES := {"star": 0.74, "rocks": 1.28, "tires": 1.28, "bolt": 0.86}
 const FOLLOW := 0.72                     # 카메라가 자동차를 따라 옆으로 가는 정도
 const LEAN := 0.11                       # 차선을 옮길 때 몸이 기우는 정도(라디안)
 const BUTTONS_FROM := 170.0              # 이 아래는 어디를 눌러도 왼쪽 반과 오른쪽 반으로 본다(위쪽은 돌아가기와 소리 버튼)
+const CLOCK_AT := Vector2(1428, 92)       # 남은 시간 표시의 가운데
+const BOARD_TIME := 5.0                  # 랭킹이 저절로 닫힐 때까지(초)
 const NEAR_HAND := 3500.0                # 별 줄이 이만큼 가까워지면 처음 두 번은 손이 어느 쪽인지 알려 준다
 
 var road := Road.new()
@@ -21,7 +27,11 @@ var lane := 0                            # 지금 가려는 차선
 var across := 0.0                        # 길 가운데에서 옆으로 벗어난 거리
 var steers := 0                          # 누른 횟수
 var things := Rush.things()              # 길 위의 것들. 닿으면 taken이 된다
-var got := {"star": 0, "bump": 0}
+var got := {"star": 0, "bump": 0, "bolt": 0}
+var clock := 0.0                         # 출발하고 흐른 시간(초). 결승선에서 멈춘다
+var rank := 0                            # 이번 기록의 등수. 랭킹에 들지 못했으면 0
+var boost := 0.0                         # 번개 효과가 남은 시간(초)
+var ranks: RankBoard
 var praised: Array[String] = []
 
 var _bows := 0                           # 지나온 무지개 문
@@ -29,6 +39,11 @@ var _next := 0                           # 다음에 지나갈 것
 var _tail := 0                           # 아직 화면에 보이는 첫 번째 것
 var _missed := 0                         # 잇달아 부딪친 횟수
 var _called := false
+var _explained := false                  # 번개가 무엇인지 말했는지
+var _late := false                       # 시간이 다 되었는지
+var _rush := 0.0                         # 번개 효과가 보이는 세기(0~1)
+var _watch := Node2D.new()               # 남은 시간. 초가 바뀔 때만 다시 그린다
+var _second := -1
 var _flying: Array[Dictionary] = []      # 위쪽 칸으로 날아가는 별
 var _tossed: Array[Dictionary] = []      # 튕겨 나가는 장애물
 var _slot_time: Array[float] = [-9.0, -9.0, -9.0]
@@ -43,7 +58,7 @@ func _backdrop() -> void:
 func _build() -> void:
 	super()
 	finish = Rush.LENGTH
-	engine_top = Rush.RAINBOW_SPEED
+	engine_top = Rush.BOOST_SPEED
 	car.scale = Vector2(0.94, 0.94)
 	car.heading = Iso.toward(4)          # 뒷모습
 	car.position = road.spot(0.0, 0.0)
@@ -70,11 +85,15 @@ func _build() -> void:
 		add_child(part)
 	_behind.draw.connect(_draw_things.bind(_behind))
 	_front.draw.connect(_draw_things.bind(_front))
+	_watch.position = CLOCK_AT
+	_watch.z_index = 8
+	_watch.draw.connect(_draw_watch)
+	add_child(_watch)
 	_place_friends()
 
 
 func _start() -> void:
-	count_down(STEER, "별을 주워 봐요!")
+	count_down(TIME_RACE, "시간 안에 달려 봐요!")
 
 
 func _kick_dust() -> void:
@@ -114,10 +133,10 @@ func steer(way: int) -> void:
 	car.hop(16.0)
 
 
-## 다음 별 줄로 가려면 눌러야 하는 쪽. 이미 그 차선이면 0
+## 다음 별 줄이나 번개로 가려면 눌러야 하는 쪽. 이미 그 차선이면 0
 func way_to_stars() -> int:
 	for i in range(_next, things.size()):
-		if things[i].what == "star":
+		if things[i].what in ["star", "bolt"]:
 			return signi(things[i].lane - lane) if things[i].at - place < NEAR_HAND else 0
 	return 0
 
@@ -131,6 +150,7 @@ func _process(delta: float) -> void:
 	if podium == null:
 		_steer(delta)
 		_place_friends()
+	_tick(delta)
 	scroll()
 	_process_things(delta)
 	show_signs()
@@ -152,7 +172,10 @@ func _drive(delta: float) -> void:
 		if velocity < 25.0:
 			velocity = 0.0
 	else:
-		velocity = move_toward(velocity, Rush.RAINBOW_SPEED if Rush.is_rainbow(place) else Rush.SPEED, Rush.SPEED_UP * delta)
+		if boost > 0.0:
+			velocity = move_toward(velocity, Rush.BOOST_SPEED, Rush.BOOST_UP * delta)
+		else:
+			velocity = move_toward(velocity, Rush.RAINBOW_SPEED if Rush.is_rainbow(place) else Rush.SPEED, Rush.SPEED_UP * delta)
 		Idle.stay_awake()                # 저절로 달리는 동안은 누르지 않아도 졸지 않는다
 		_idle += delta
 		if _idle > Rush.REMIND and way_to_stars() != 0:
@@ -163,6 +186,9 @@ func _drive(delta: float) -> void:
 		if absf(across - things[_next].lane * Rush.LANE) < Rush.REACH:
 			_touch(things[_next])
 		_next += 1
+	if not _explained and place > _first_bolt - Rush.BOLT_CALL:
+		_explained = true
+		bubble.show_picture(say_at, _bolt_picture(), "번개를 먹으면 빨라져요!", say_lean)
 	while _bows < Rush.RAINBOWS.size() and place >= Rush.RAINBOWS[_bows] - 60.0:      # 무지개 문을 지나면 색종이가 날린다
 		_bows += 1
 		Burst.fire(self, Vector2(960, 420), 24, 800.0)
@@ -190,7 +216,7 @@ func _steer(delta: float) -> void:
 	across = lerpf(across, lane * Rush.LANE, 1.0 - exp(-3.0 / Rush.SHIFT * delta))
 	var speed := (across - before) / maxf(delta, 0.001) / 2500.0
 	car.rotation = lerpf(car.rotation, clampf(speed, -1.0, 1.0) * LEAN + clampf(Rush.slope(place + 500.0) - Rush.slope(place), -0.2, 0.2) * 0.25, minf(1.0, delta * 14.0))
-	car.position = Vector2(road.CENTER + across * (1.0 - FOLLOW), road.FEET)
+	car.position = Vector2(road.CENTER + across * (1.0 - FOLLOW), road.FEET - 46.0 * _rush)      # 번개를 먹으면 앞으로 튀어 나간다
 	guide.position.x = move_toward(guide.position.x, GUIDE_AWAY if started else 300.0, 520.0 * delta)
 	guide.visible = guide.position.x > GUIDE_AWAY
 	guide.set_process(guide.visible)
@@ -241,10 +267,22 @@ func _touch(thing: Dictionary) -> void:
 		sparks.spray("shine", at - Vector2(0, 130), 2, 30.0)
 		_flying.append({"from": at - Vector2(0, 130), "age": 0.0, "slot": mini(2, (got.star - 1) * 3 / Rush.stars())})
 		return
+	if thing.what == "bolt":
+		got.bolt += 1
+		boost = Rush.BOOST_TIME
+		bubble.dismiss()
+		Sound.layer("boost")
+		if got.bolt % 3 == 1:            # 가끔만 말한다
+			Sound.speak("번개처럼 빨라!")
+		sparks.spray("star", at - Vector2(0, 130), 6, 50.0)
+		car.launch()
+		car.hop(46.0)
+		return
 	got.bump += 1                        # 부서지거나 튕겨 나가는 것은 장애물뿐이다
-	_missed += 1
 	Sound.layer("bump")
-	velocity *= Rush.BUMP_SLOW
+	if boost <= 0.0:                     # 번개로 달리는 동안은 느려지지 않는다
+		_missed += 1
+		velocity *= Rush.BUMP_SLOW
 	car.wobble(0.14)
 	car.hop(40.0)
 	sparks.spray("dust", at, 6, 60.0)
@@ -287,7 +325,7 @@ func _draw_things(on: Node2D) -> void:
 		var size: float = SIZES[thing.what] * road.near(ahead) * smoothstep(road.SIGHT, road.SIGHT * 0.86, ahead)
 		var at := road.spot(thing.lane * Rush.LANE, ahead)
 		var wide := 1.0
-		if thing.what == "star":
+		if thing.what in ["star", "bolt"]:
 			var beat: float = _time * 4.0 + thing.no * 0.8
 			on.draw_set_transform(at)
 			if size > 0.18:              # 멀어서 점처럼 보이는 그림자는 그리지 않는다
@@ -296,6 +334,7 @@ func _draw_things(on: Node2D) -> void:
 			wide = 0.88 + 0.12 * cos(beat * 0.8)
 		_cell(on, thing.what, at, Vector2(size * wide, size))
 	if on != _front:
+		_draw_wind(on)
 		return
 	for t in _tossed:                    # 통통 튀며 옆으로 굴러 나간다
 		var u: float = t.age / 0.9
@@ -317,6 +356,116 @@ func _cell(on: Node2D, what: String, at: Vector2, size: Vector2, turn := 0.0, al
 	var part := Rect2(t[0] * CELL, t[1] * CELL, (t[2] - t[0]) * CELL, (t[3] - t[1]) * CELL)
 	on.draw_texture_rect_region(road.PROPS, Rect2(part.position - middle, part.size), Rect2(part.position + Vector2(n % 5, n / 5) * CELL, part.size), Color(1, 1, 1, alpha))
 	on.draw_set_transform(Vector2.ZERO)
+
+
+# ---------------------------------------------------------------- 시간과 번개
+
+var _first_bolt: float = things.filter(func(t: Dictionary) -> bool: return t.what == "bolt")[0].at
+
+
+static func _bolt_picture() -> Texture2D:
+	var part := AtlasTexture.new()
+	part.atlas = Road.PROPS
+	var n: int = Rush.CELLS.bolt
+	var t: Array = Road.TRIMS.data["rush_props"][n]
+	part.region = Rect2((n % 5 + t[0]) * CELL, (n / 5 + t[1]) * CELL, (t[2] - t[0]) * CELL, (t[3] - t[1]) * CELL)
+	return part
+
+
+func left_time() -> float:
+	return maxf(0.0, Rush.LIMIT - clock)
+
+
+## 시계를 재고 번개 효과를 줄인다
+func _tick(delta: float) -> void:
+	if started and not finished:
+		clock += delta
+		boost = maxf(0.0, boost - delta)
+		if not _late and left_time() == 0.0:      # 다 되어도 다그치지 않는다
+			_late = true
+			Sound.speak("괜찮아요, 끝까지 달려요!")
+	else:
+		boost = 0.0
+	_rush = move_toward(_rush, 1.0 if boost > 0.25 else 0.0, delta * 4.0)
+	if boost > 0.0 and randf() < delta * 26.0:
+		sparks.spray("star" if randf() < 0.4 else "shine", car.position + Vector2(randf_range(-150.0, 150.0), -20), 1, 20.0, Vector2(0, 240))
+	var now := ceili(left_time())
+	if now != _second:
+		_second = now
+		_watch.queue_redraw()
+		if started and not finished and now > 0 and now <= 5:
+			Sound.play("click", 1.3, -6.0)
+	var hurry: bool = started and not finished and now > 0 and now <= Rush.HURRY
+	_watch.scale = Vector2.ONE * (1.0 + 0.12 * maxf(0.0, 1.0 - fposmod(clock, 1.0) * 3.0) if hurry else 1.0)
+
+
+## 결승선: 시간을 적는다. 도중에 나가도 기록은 남는다
+func watch_line() -> void:
+	super()
+	if finished:
+		rank = GameState.add_run_time(clock)
+		if not _late:
+			party_words = "시간 안에 들어왔어요!"
+
+
+## 시상대 다음에 시간 랭킹. 누르면 바로 닫히고, 두면 저절로 닫힌다
+func _show_result() -> void:
+	bubble.dismiss()
+	ranks = RankBoard.new(rank, clock)
+	add_child(ranks)
+	get_tree().create_timer(BOARD_TIME).timeout.connect(func() -> void:
+		if is_instance_valid(ranks) and not ranks.is_queued_for_deletion():
+			ranks.close())
+	await ranks.closed
+
+
+## 남은 시간: 하얀 알약 위에 시계와 큰 숫자. 초록에서 노랑, 주황으로 바뀐다
+func _draw_watch() -> void:
+	var now := maxi(0, _second)
+	var color := Color("b9b2c6") if now == 0 else Color("ff6b3d") if now <= Rush.HURRY else Color("f0a020") if now <= Rush.LIMIT / 2.0 else Color("3fae4a")
+	for edge: Array in [[0.0, Color.WHITE], [7.0, color.lerp(Color.WHITE, 0.82)]]:
+		var r: float = 54.0 - edge[0]
+		_watch.draw_circle(Vector2(-68, 0), r, edge[1], true, -1.0, true)
+		_watch.draw_circle(Vector2(68, 0), r, edge[1], true, -1.0, true)
+		_watch.draw_rect(Rect2(-68, -r, 136, r * 2.0), edge[1])
+	_watch.draw_texture_rect(CLOCK_ART, Rect2(-122, -52, 100, 100), false)
+	_watch.draw_string(PictureBubble.FONT, Vector2(-26, 28), str(now), HORIZONTAL_ALIGNMENT_CENTER, 130, 80, color)
+
+
+## 번개로 달리는 동안: 지평선에서 뻗어 나오는 하얀 바람 줄기와 자동차 뒤의 불꽃
+func _draw_wind(on: Node2D) -> void:
+	if _rush <= 0.0:
+		return
+	on.draw_set_transform(Vector2.ZERO)
+	var from := Vector2(road.CENTER, road.HORIZON + 40.0)
+	var points := PackedVector2Array()
+	var colors := PackedColorArray()
+	var order := PackedInt32Array()
+	for i in 28:
+		var way := Vector2.from_angle(i * TAU / 28.0 + sin(i * 7.3) * 0.12)
+		var t := fposmod(_time * 1.9 + i * 0.37, 1.0)
+		var near := 420.0 + t * t * 900.0
+		var k := points.size()
+		var side := way.orthogonal() * (5.0 + t * 26.0)
+		points.append_array([from + way * near, from + way * (near + 170.0 + t * 330.0) + side, from + way * (near + 170.0 + t * 330.0) - side])
+		var clear := Color(1, 1, 1, 0.0)
+		var white := Color(1, 1, 1, 0.9 * _rush * sin(t * PI))
+		colors.append_array([clear, white, white])
+		order.append_array([k, k + 1, k + 2])
+	for way: float in [-1.0, 1.0]:       # 자동차 뒤로 뿜는 물방울꼴 불꽃 둘. 바깥 주황, 안쪽 노랑, 가운데 하양
+		for layer: Array in [[46.0, 172.0, Color("ff6f2e")], [32.0, 122.0, Color("ffc62e")], [17.0, 72.0, Color("fffbe0")]]:
+			var foot := car.position + Vector2(way * 62.0, 18.0)
+			var wide: float = layer[0] * _rush
+			var long: float = layer[1] * _rush * (0.88 + 0.12 * sin(_time * 38.0 + way * 2.0))
+			var k := points.size()
+			for i in 9:                  # 위는 둥글고 아래로 뾰족하다
+				points.append(foot + Vector2(cos(PI + i * PI / 8.0) * wide, sin(PI + i * PI / 8.0) * wide * 0.7))
+				colors.append(layer[2])
+			points.append(foot + Vector2(sin(_time * 31.0 + way) * 7.0, long))
+			colors.append(layer[2])
+			for i in range(1, 9):
+				order.append_array([k + 9, k + i - 1, k + i])
+	RenderingServer.canvas_item_add_triangle_array(on.get_canvas_item(), order, points, colors)
 
 
 # ---------------------------------------------------------------- 위쪽 표시
