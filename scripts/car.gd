@@ -20,6 +20,7 @@ const FRONT_RIGHT := 1                   # Iso.facing의 방향 번호
 const SIDES := [0, 2, 3, 4]              # _dir 그림의 칸 순서
 const BIG_UNIT := 159.0                  # 모델 1단위를 보여 줄 크기(px). 종류가 달라도 같은 크기로 보인다
 const MAP_UNIT := 49.8
+const TRAIL := preload("res://scripts/trail.gdshader")
 const TRAIL_PART := Rect2(0.0, 0.06, 0.5, 0.82)    # 잔상은 자동차 뒤로 보이는 왼쪽만 그린다(나머지는 자동차에 가린다)
 const WHEEL_FRAMES := 4                  # 바퀴살 60도를 네 장에 나눠 그렸다
 const WHEEL_ADVANCE := 0.26              # 그림 한 장마다 도는 각도(라디안, 15도)
@@ -54,6 +55,7 @@ var sway := 0.0                          # 씻겨 줄 때처럼 기분 좋게 �
 var trail := 0.0                         # 빨리 달릴 때 뒤에 남는 잔상의 세기(0~1)
 var _forming: Tween
 var _ghosts: Array[Sprite2D] = []
+var _trail_look := ShaderMaterial.new()
 
 
 func _init(use_big := false) -> void:
@@ -321,7 +323,9 @@ func _show_trail() -> void:
 		return
 	while _ghosts.size() < Feel.TRAIL_FADE.size():
 		var ghost := Sprite2D.new()
-		ghost.material = _sprite.material
+		_trail_look.shader = TRAIL
+		_trail_look.set_shader_parameter("paint", Cars.paint(shown().color))
+		ghost.material = _trail_look
 		ghost.region_enabled = true
 		add_child(ghost)
 		move_child(ghost, 0)             # 먼 것일수록 뒤에
@@ -368,6 +372,7 @@ func _repaint() -> void:
 		_model = now.car
 		_load_model()
 	face.paint(tint if tint.a > 0.0 else Cars.paint(now.color))
+	_trail_look.set_shader_parameter("paint", Cars.paint(now.color))
 	_decor.wear(now)
 
 

@@ -32,6 +32,7 @@ const SHADES := 4                        # 산책길 위를 지나는 구름 그
 static var pretend := ""                 # 테스트가 계절을 정할 때
 static var pretend_rain := -1            # 테스트가 비를 정할 때(0 맑음, 1 비)
 
+var sky_until := HORIZON                 # 하늘이 보이는 아래 끝
 var place := "plain"
 var art := "street"
 var air: Node2D                           # 건물과 자동차보다 앞에 있는 빛과 날리는 것. 무대 다음에 화면에 넣는다
@@ -294,8 +295,8 @@ func _draw_back() -> void:
 	if art == "lane":
 		return
 	var high := HORIZON - VIEW.position.y
-	if _street == null:
-		_back.draw_texture_rect(_sky, Rect2(VIEW.position, Vector2(VIEW.size.x, high)), false)
+	if _street == null:                  # 하늘을 가리는 그림이 있으면(레이싱 트랙의 언덕) 그 위까지만
+		_sky_part(Rect2(VIEW.position, Vector2(VIEW.size.x, minf(high, sky_until - VIEW.position.y))))
 	else:                                # 마을에서는 땅 너머로 보이는 곳만: 맨 위 전체와 그 아래 양옆 모서리
 		_sky_part(Rect2(VIEW.position, Vector2(VIEW.size.x, SKY_TOP - VIEW.position.y)))
 		_sky_part(Rect2(VIEW.position.x, SKY_TOP, SKY_SIDE.x, SKY_SIDE.y))

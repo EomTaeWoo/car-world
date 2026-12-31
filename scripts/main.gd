@@ -6,6 +6,7 @@ const World := preload("res://data/world_data.gd")
 const Missions := preload("res://data/mission_data.gd")
 const Cars := preload("res://data/car_data.gd")
 const Snacks := preload("res://data/snack_data.gd")
+const Races := preload("res://data/race_data.gd")
 const Flyer := preload("res://scripts/flyer.gd")
 const Burst := preload("res://scripts/burst.gd")
 const Finale := preload("res://scripts/finale.gd")
@@ -71,6 +72,9 @@ func go_back() -> void:
 		return
 	if is_instance_valid(album):
 		album.queue_free()
+		return
+	if in_village() and is_instance_valid(screen.get("album")):      # 레이싱 스티커 도감만 닫는다
+		screen.album.close()
 		return
 	match place:
 		"mission", "street":
@@ -257,10 +261,16 @@ func _reward(mission: Node2D, id: String) -> void:
 	more.tween_interval(0.5)
 	more.tween_callback(Sound.chat.bind("me"))
 	var cup: String = reward.trophy
+	var sticker: String = reward.race_sticker
 	if cup != "":
-		_show_trophy(load("res://assets/sprites/%s.webp" % cup), center + Vector2(-190, -40))
+		_show_trophy(load("res://assets/sprites/%s.webp" % cup), center + Vector2(-430 if sticker != "" else -190, -40))
+	if sticker != "":                    # 완주 스티커 한 장
+		_show_trophy(Races.sticker(sticker), center + Vector2(0, -60), 1.35)
+		more.parallel().tween_callback(func() -> void:
+			Sound.play("twinkle")
+			Sound.speak("스티커를 받았어요!"))
 	for i: int in reward.stickers:
-		_fly(STAR, center + Vector2(230 if cup != "" else 0, 0), 2.2 if cup != "" else 3.2, 1.0, true)
+		_fly(STAR, center + Vector2(430 if sticker != "" else 230 if cup != "" else 0, 0), 2.2 if cup != "" else 3.2, 1.0, true)
 	for i: int in reward.coins:
 		_fly(COIN, center + Vector2((i - (reward.coins - 1) / 2.0) * 150.0, 230), 0.7, 1.2 + i * 0.15, false)
 	await get_tree().create_timer(Missions.PARTY_TIME).timeout
@@ -282,7 +292,7 @@ func _pay(amount: int, at: Vector2) -> void:
 
 
 ## 새로 받은 트로피를 크게 보여 준다. 진열장은 마을 화면에서 볼 수 있다.
-func _show_trophy(picture: Texture2D, at: Vector2) -> void:
+func _show_trophy(picture: Texture2D, at: Vector2, how_big := 0.9) -> void:
 	var s := Sprite2D.new()
 	s.texture = picture
 	s.scale = Vector2.ZERO
@@ -290,7 +300,7 @@ func _show_trophy(picture: Texture2D, at: Vector2) -> void:
 	s.z_index = 20
 	$HUD.add_child(s)
 	var tween := create_tween()
-	tween.tween_property(s, "scale", Vector2(0.9, 0.9), 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_property(s, "scale", Vector2(how_big, how_big), 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tween.tween_interval(Missions.PARTY_TIME - 1.0)
 	tween.tween_property(s, "scale", Vector2.ZERO, 0.3)
 	tween.tween_callback(s.queue_free)

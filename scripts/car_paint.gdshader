@@ -27,6 +27,7 @@ uniform float ear_size = 238.0;                    // 옆거울이 움직이는 
 uniform float dot_size = 0.01;                        // 화면 한 점의 크기(모델 단위). 선의 가장자리를 부드럽게 한다
 uniform vec4 box = vec4(0.0, 0.0, 1.0, 1.0);      // 그림 한 칸이 놓이는 자리(왼쪽 위와 크기, px)
 uniform vec4 crop = vec4(0.0, 0.0, 1.0, 1.0);     // 칸에서 자동차가 있는 부분(왼쪽, 위, 오른쪽, 아래)
+uniform float ink = 0.0;                          // 1이면 만화풍의 굵은 윤곽선을 두른다(레이싱마을)
 uniform float turned = 1.0;                       // 그림을 뒤집어 쓰면 -1
 const float base = 0.72;
 
@@ -105,8 +106,10 @@ vec3 mouth(vec3 under, vec2 p, float soft) {
 varying vec2 place;                       // 칸 안의 자리(0~1)
 varying vec2 eye_at;                      // 앞유리와 그릴에서의 자리
 varying vec2 mouth_at;
+varying vec4 dye;                         // 노드의 modulate. COLOR를 새로 쓰면 사라지므로(고도 4) 받아 두었다가 끝에 곱한다. 잔상이 옅어진다
 
 void vertex() {                           // 빈 둘레는 그리지 않는다. 얼굴을 그리는 만큼 여기서 아낀다
+	dye = COLOR;
 	vec2 at = (VERTEX - box.xy) / box.zw;
 	vec4 seen = turned > 0.0 ? crop : vec4(1.0 - crop.z, crop.y, 1.0 - crop.x, crop.w);
 	vec2 to = clamp(at, seen.xy, seen.zw);
@@ -132,7 +135,7 @@ void fragment() {
 	}
 	vec2 uv = UV - shift / cells;
 	COLOR = texture(TEXTURE, uv);
-	vec3 part = texture(mask, uv).rgb;
+	vec4 part = texture(mask, uv);         // r 차체, g 눈, b 입, a 윤곽선까지(tools/art/outline.py)
 	if (tinted > 0.0) {
 		vec3 body = min(COLOR.rgb / base, vec3(1.05)) * paint.rgb;
 		float shine = smoothstep(0.86, 1.0, min(COLOR.r, min(COLOR.g, COLOR.b)));
@@ -143,4 +146,8 @@ void fragment() {
 	} else if (part.b > 0.02) {
 		COLOR.rgb = mix(COLOR.rgb, mouth(COLOR.rgb, mouth_at, dot_size), part.b);
 	}
+	if (ink > 0.0) {
+		COLOR = vec4(mix(vec3(0.36, 0.24, 0.33), COLOR.rgb, COLOR.a), max(COLOR.a, part.a));
+	}
+	COLOR *= dye;
 }

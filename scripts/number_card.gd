@@ -7,6 +7,10 @@ const COLORS: Array[Color] = [Color("f04a3c"), Color("e8860c"), Color("3aa63f"),
 var number := 1
 
 
+func _looks() -> Array:
+	return super() + [number]
+
+
 func _draw() -> void:
 	super()
 	var color := COLORS[(number - 1) % COLORS.size()]
