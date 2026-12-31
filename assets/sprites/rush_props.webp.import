@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cuykdh7o4t3nm"
-path="res://.godot/imported/kids_gate.webp-945d35578327f570cca33f187d9a3254.ctex"
+uid="uid://b6mxb82dnpue5"
+path="res://.godot/imported/rush_props.webp-d5d0784d97fa7f3d0584d4ddaf571c65.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/kids_gate.webp"
-dest_files=["res://.godot/imported/kids_gate.webp-945d35578327f570cca33f187d9a3254.ctex"]
+source_file="res://assets/sprites/rush_props.webp"
+dest_files=["res://.godot/imported/rush_props.webp-d5d0784d97fa7f3d0584d4ddaf571c65.ctex"]
 
 [params]
 

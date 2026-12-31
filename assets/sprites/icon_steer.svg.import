@@ -2,22 +2,22 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://buyia6g3js4oy"
-path="res://.godot/imported/kids_track_blur.webp-cb0525f298fe07b993c2ee3da6c530c5.ctex"
+uid="uid://vbdcu3nxu11h"
+path="res://.godot/imported/icon_steer.svg-4eefa447a25e4d060b3d37ff4b4b1a7e.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/kids_track_blur.webp"
-dest_files=["res://.godot/imported/kids_track_blur.webp-cb0525f298fe07b993c2ee3da6c530c5.ctex"]
+source_file="res://assets/sprites/icon_steer.svg"
+dest_files=["res://.godot/imported/icon_steer.svg-4eefa447a25e4d060b3d37ff4b4b1a7e.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=0
 compress/high_quality=false
-compress/lossy_quality=0.9
+compress/lossy_quality=0.7
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
@@ -32,3 +32,6 @@ process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
 detect_3d/compress_to=1
+svg/scale=1.0
+editor/scale_with_editor_scale=false
+editor/convert_colors_with_editor_theme=false

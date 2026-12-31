@@ -249,10 +249,8 @@ func race() -> void:
 				await shot("race_grid")
 		await get_tree().process_frame
 	lamps.append(m.light)
-	check(lamps == ["red", "yellow", "green"] and m._grid.visible, "레이싱: 출발 그리드에서 신호등이 빨강, 노랑, 초록으로 바뀐다")
-	while not m.finished:
-		m._push()
-		await wait(0.1)
+	check(lamps == ["red", "yellow", "green"] and m.road.gates[0].visible, "레이싱: 출발 아치 앞에서 신호등이 빨강, 노랑, 초록으로 바뀐다")
+	await until(func() -> bool: return m.finished, 70.0)
 	await until(func() -> bool: return m.podium != null, 6.0)
 	await until(func() -> bool: return m.car.mood() == "happy" and m.car.z_index == 7 and m.car._lift > 0.0, 4.0)
 	await wait(1.0)

@@ -3,7 +3,7 @@ extends "res://tests/flow_helper.gd"
 ## 져도 같은 보상, 트로피 개수로만 보이는 등수, 신호등 출발의 겨루기, 무지개 레이싱의 새 그림과 그대로인 조작.
 
 const Races := preload("res://data/race_data.gd")
-const Burst := preload("res://scripts/burst.gd")
+const Rush := preload("res://data/rush_data.gd")
 const V18_SAVE := '{"version":1,"coins":30,"stickers":5,"unlocked":["garage","racing"],"car":"basic","garage":{"basic":{"color":"red"}},"intro_done":true,"cleared":["garage/tire","garage/fuel"],"trophies":[],"stories":["garage","racing"],"race_stickers":{"flag":2},"to_celebrate":""}'
 
 
@@ -42,7 +42,7 @@ func choose() -> void:
 	check(main.screen.bubble.pictures.size() == 2 and main.screen.bubble.either and Sound.spoken == "어떤 레이싱을 할까요?", "안내자가 두 카드의 그림을 나란히 보여 주며 묻는다")
 	await shot("village")
 	await enter("run")
-	check(main.screen.get_script().resource_path.ends_with("mission_run.gd"), "왼쪽 카드: 꾹 누르는 무지개 레이싱")
+	check(main.screen.get_script().resource_path.ends_with("mission_run.gd"), "왼쪽 카드: 차선을 옮기는 무지개 레이싱")
 	await leave()
 	await enter("cup")
 	check(main.screen.get_script().resource_path.ends_with("mission_cup.gd") and GameState.race == "cup", "가운데 카드: 톡톡 누르는 씽씽 레이싱")
@@ -219,26 +219,18 @@ func stoplights(late: float, rate: float) -> Array:
 	return legs
 
 
-## 무지개 레이싱: 새 그림과 무지개 길. 조작과 규칙은 stage15_flow가 확인한다
+## 무지개 레이싱은 뒤에서 보는 다른 화면이다. 놀이는 stage15_flow가 확인한다
 func rainbow() -> void:
 	await enter("cup")
-	var plain: Texture2D = main.screen._track
-	check(main.screen.look == main.screen.PLAIN_LOOK and main.screen._arches.is_empty(), "씽씽 레이싱은 경주장 그림 그대로다")
+	check(main.screen._tiles.size() == 3 and main.screen.engine_top == 950.0, "씽씽 레이싱은 옆에서 보는 경주장 그대로다")
 	await leave()
 	await enter("run")
 	var m: Node2D = main.screen
-	check(m.look == m.KIDS_LOOK and m._track != plain and m._track.get_size() == plain.get_size(), "무지개 레이싱은 만화풍 그림으로 바뀐다")
-	check(m._arches.size() == Races.RAINBOWS.size() + 1 and m._arches[0].visible, "출발 아치와 무지개 문 %d개가 있다" % Races.RAINBOWS.size())
-	var fits := true
-	for at in Races.RAINBOWS:
-		fits = fits and fposmod(at + m.ROAD_SPARE.x, m.PIECE) == 0.0 and at + m.PIECE * 2.0 < Races.LENGTH
-	check(fits and m.is_rainbow(2000.0) and m.is_rainbow(3200.0) and not m.is_rainbow(800.0) and not m.is_rainbow(4400.0), "무지개 길은 길 토막 자리에 꼭 맞고 결승선 앞에서 끝난다")
-	await until(func() -> bool: return m.started, 6.0)
-	touch(center(m.button), true)
-	await until(func() -> bool: return m.place > 2700.0, 9.0)
-	await shot("rainbow")
-	check(m.holding and m.velocity == Races.SPEED and m._bows == 1 and m.get_children().any(func(n: Node) -> bool: return n is Burst), "무지개 문을 지나면 색종이가 날리고, 꾹 누르는 조작은 그대로다")
-	touch(center(m.button), false)
+	check(m.road.gates.size() == Rush.RAINBOWS.size() + 2 and m._tiles.is_empty(), "무지개 레이싱은 뒤에서 보는 길: 출발과 결승 아치, 무지개 문 %d개" % Rush.RAINBOWS.size())
+	check(Rush.RAINBOWS.all(func(at: float) -> bool: return Rush.is_rainbow(at + 100.0) and not Rush.is_rainbow(at + Rush.PIECE + 100.0)), "무지개 길은 구간마다 나타났다 사라진다")
+	var far: Vector2 = m.road.spot(0.0, 9000.0)
+	var here: Vector2 = m.road.spot(0.0, 0.0)
+	check(here.y == m.road.FEET and far.y > m.road.HORIZON and far.y < m.road.HORIZON + 40.0 and m.road.near(9000.0) < 0.15, "먼 것은 지평선에 작게, 가까운 것은 크게 보인다")
 	await leave()
 
 

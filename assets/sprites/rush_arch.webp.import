@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://rsxk4neqlb8n"
-path="res://.godot/imported/kids_road_blur.webp-3caf0bb880d2a4eb9a1c95d149ed4821.ctex"
+uid="uid://c5nxxj8qebkce"
+path="res://.godot/imported/rush_arch.webp-d273a76487ad6478c2f09cf1b3f8d193.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/kids_road_blur.webp"
-dest_files=["res://.godot/imported/kids_road_blur.webp-3caf0bb880d2a4eb9a1c95d149ed4821.ctex"]
+source_file="res://assets/sprites/rush_arch.webp"
+dest_files=["res://.godot/imported/rush_arch.webp-d273a76487ad6478c2f09cf1b3f8d193.ctex"]
 
 [params]
 

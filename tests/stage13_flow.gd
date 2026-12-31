@@ -150,7 +150,7 @@ func wash() -> void:
 
 
 func run() -> void:
-	var m: Node2D = await go("racing", "run")
+	var m: Node2D = await go("racing", "cup")
 	var low := 0.0
 	while not m.started:
 		low = minf(low, m.car.form)

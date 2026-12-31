@@ -64,11 +64,15 @@ func count_down(hint: Texture2D, words: String) -> void:
 	Sound.speak(_count)
 	Sound.layer("launch")
 	car.launch()
-	sparks.spray("dust", car.position - Vector2(150, 10), 7, 30.0, Vector2(-260, 0))
+	_kick_dust()
 	started = true
 	_go()
 	await wait(0.8)
 	_count = ""
+
+
+func _kick_dust() -> void:
+	sparks.spray("dust", car.position - Vector2(150, 10), 7, 30.0, Vector2(-260, 0))
 
 
 ## 자식이 채운다: 막 출발했을 때
@@ -81,10 +85,9 @@ func _meter_now() -> Variant:
 	return null
 
 
-## 위쪽 표시와 신호등. 자식의 _process가 끝에 부른다
+## 위쪽 표시와 출발 신호등. 자식의 _process가 끝에 부른다
 func show_signs() -> void:
-	_pole.position = Vector2(screen_x(560.0), 634)
-	_pole.visible = place < 2400.0
+	_stand_pole()
 	if _pole.visible:
 		_pole.queue_redraw()
 	var busy := _count != "" or _needs_hand()
@@ -98,6 +101,11 @@ func show_signs() -> void:
 	if now != _shown:
 		_shown = now
 		_meter.queue_redraw()
+
+
+func _stand_pole() -> void:
+	_pole.position = Vector2(screen_x(560.0), 634)
+	_pole.visible = place < 2400.0
 
 
 ## 길을 따라 방향을 잡아 준다(auto-steer): 내 자동차가 굽이를 따라 오르내리며 몸을 튼다.
@@ -123,8 +131,8 @@ func watch_line() -> void:
 	if place >= finish:
 		finished = true
 		Sound.layer("cross")
-		sparks.spray("star", Vector2(HOME_X + 60.0, 560), 14, 80.0)
-		Burst.fire(self, Vector2(HOME_X + 60.0, 420), 30)
+		sparks.spray("star", Vector2(car.position.x + 60.0, 560), 14, 80.0)
+		Burst.fire(self, Vector2(car.position.x + 60.0, 420), 30)
 		_cross()
 
 

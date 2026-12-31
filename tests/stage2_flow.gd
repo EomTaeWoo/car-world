@@ -51,28 +51,18 @@ func run() -> void:
 	await wait(0.1)
 	check(m.place == 0.0 and not m.started, "달리기: 출발 전에는 눌러도 그대로 기다린다")
 	await until(func() -> bool: return m.started, 6.0)
-	touch(center(m.button), true)
-	await wait(1.4)
-	check(m.velocity > 600.0 and m.place > 400.0, "달리기: 꾹 누르면 앞으로 달린다")
+	await wait(1.7)
+	check(m.velocity > 600.0 and m.place > 400.0, "달리기: 저절로 앞으로 달린다")
 	await shot("run")
-	touch(center(m.button), false)
-	await wait(0.4)
-	check(m.velocity > 300.0 and m.velocity < 600.0, "달리기: 떼면 바로 서지 않고 천천히 느려진다")
-	await until(func() -> bool: return m.velocity == 0.0, 4.0)
-	var stopped: float = m.place
-	await wait(3.0)
-	var near: bool = m.friends.all(func(f: Node2D) -> bool: return f.position.x > 200.0 and f.position.x < 1100.0)
-	check(m.place == stopped and not m.done and near and m.bubble.visible, "달리기: 쉬면 친구들이 곁에서 기다리고 다시 안내한다")
-	var ahead := false
-	var behind := false
-	touch(center(m.button), true)
+	tap(center(m.button))
+	await wait(0.6)
+	check(m.lane == 1 and m.across > 300.0, "달리기: 오른쪽을 누르면 옆 차선으로 옮긴다")
 	while not m.finished:
-		await wait(0.2)
-		for f: Node2D in m.friends:
-			ahead = ahead or f.position.x > m.HOME_X + 20.0
-			behind = behind or f.position.x < m.HOME_X - 20.0
-	touch(center(m.button), false)
-	check(m.finished and ahead and behind, "달리기: 친구들과 앞서거니 뒤서거니 결승선에 닿는다")
+		var way: int = m.way_to_stars()
+		if way != 0:
+			tap(center(m.left if way < 0 else m.button))
+		await wait(0.1)
+	check(m.finished and m.got.star > 60, "달리기: 별을 모으며 결승선에 닿는다")
 	await wait(0.5)
 	await shot("run_finish")
 	var cheering := func() -> bool: return m.friends.all(func(f: Node2D) -> bool: return f._happy > 0.0)
