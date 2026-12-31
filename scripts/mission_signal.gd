@@ -121,7 +121,7 @@ func _process(delta: float) -> void:
 	if podium == null:                   # 시상대에 오르면 트랙을 따라가지 않는다
 		friends[0].position.x = screen_x(place) - 50.0 + (sin(_time * 1.3) * 40.0 if driving else 0.0)
 	for i in _signals.size():
-		_signals[i].position = Vector2(screen_x(i * Data.SIGNAL_GAP + SIGNAL_AHEAD), 660)
+		_signals[i].position = Vector2(screen_x(i * Data.SIGNAL_GAP + SIGNAL_AHEAD), 634)
 		_signals[i].get_child(1).queue_redraw()
 	scroll()
 

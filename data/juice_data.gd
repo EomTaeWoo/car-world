@@ -46,6 +46,8 @@ const LAYERS := {
 	"stick": [["plop", 0.0, 1.25, 0.0], ["twinkle", 0.1, 1.15, -4.0]],
 	"crunch": [["munch", 0.0, 1.0, 0.0], ["crisp", 0.0, 1.0, -2.0], ["crisp", 0.09, 1.2, -5.0]],
 	"pop": [["plop", 0.0, 1.5, -3.0], ["plop", 0.08, 1.9, -5.0], ["plop", 0.15, 1.7, -6.0]],
+	"balloon": [["crisp", 0.0, 0.7, 2.0], ["plop", 0.0, 1.8, 0.0], ["twinkle", 0.07, 1.1, -4.0]],
+	"bump": [["boing", 0.0, 1.0, 0.0], ["plop", 0.03, 0.8, -2.0]],
 	"right": [["fit", 0.0, 1.0, -3.0], ["dingdong", 0.05, 1.0, 0.0], ["twinkle", 0.3, 1.0, -5.0]],
 	"party": [["success", 0.0, 1.0, 0.0], ["fanfare", 0.1, 1.0, -5.0], ["twinkle", 0.6, 1.0, -5.0]],
 }
@@ -53,8 +55,8 @@ const COIN_STEPS: Array[float] = [1.0, 1.12, 1.26, 1.34, 1.5]      # 코인이 �
 const COIN_REST := 0.6                   # 이만큼 쉬면 처음 음부터(초)
 
 ## 달리기: 이 빠르기(px/초)부터 잔상이 보이고, 여기서 가장 또렷하다. 잔상 하나의 거리(px)와 옅기
-const TRAIL_FROM := 520.0
-const TRAIL_FULL := 940.0
+const TRAIL_FROM := 380.0
+const TRAIL_FULL := 650.0
 const TRAIL_STEP := 78.0
 const TRAIL_FADE: Array[float] = [0.38, 0.2]
 ## 결승선 앞 이 거리(px)부터 시간을 SLOW배로 늦췄다가, 넘고 나서 SLOW_TIME초(진짜 시간) 안에 되돌린다

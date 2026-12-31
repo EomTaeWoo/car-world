@@ -23,6 +23,10 @@ func show_car(look: Dictionary, how_big: float, ground: float) -> void:
 	add_child(preview)
 
 
+func _looks() -> Array:
+	return super() + [price, grade, swatch, price_size, price_color, GameState.coins >= price]
+
+
 func _draw() -> void:
 	super()
 	if swatch.a > 0.0:

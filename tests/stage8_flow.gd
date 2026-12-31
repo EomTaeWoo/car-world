@@ -90,9 +90,8 @@ func race() -> void:
 	await enter("run")
 	await until(func() -> bool: return main.screen.started, 6.0)
 	var m: Node2D = main.screen
-	for i in 8:
-		tap(center(m.button))
-		await wait(0.12)
+	touch(center(m.button), true)
+	await wait(1.0)
 	check(Sound._engine.playing and Sound._engine.volume_db > -30.0, "달리는 동안 엔진음이 난다")
 	var turned := {}
 	for i in 20:
@@ -100,12 +99,13 @@ func race() -> void:
 		await get_tree().process_frame
 	check(turned.size() == 4 and turned.values().all(func(ok: bool) -> bool: return ok), "친구 자동차의 바퀴도 구른다")
 	await shot("race")
+	touch(center(m.button), false)
 	Sound._speaker.stop()
 	tap(m.friends[1].get_global_transform_with_canvas().origin - Vector2(0, 100))
 	await wait(0.1)
 	check(Sound.counts.get("police_horn", 0) == 1 and Sound._speaker.playing, "경찰차를 누르면 사이렌과 경찰차 목소리")
 	while not m.finished:
-		tap(center(m.button))
+		m._push()
 		await wait(0.12)
 	await until(func() -> bool: return m.done, 5.0)
 	await wait(0.5)

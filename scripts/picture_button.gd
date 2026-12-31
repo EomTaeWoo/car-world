@@ -18,6 +18,7 @@ var _press := 1.0
 var form := Vector2.ONE                  # 눌렸다 펴지는 모양. boing()이 움직인다
 var _even := 1.0
 var _shake: Tween
+var _drawn := []
 
 
 func _init(with: Texture2D = null, at := Vector2.ZERO, how_big := Vector2(200, 200)) -> void:
@@ -48,7 +49,15 @@ func _process(delta: float) -> void:
 	var goal := _press * (1.0 + (sin(_time * 5.0) * 0.045 if pulse else 0.0))
 	_even = lerpf(_even, goal, minf(1.0, delta * 18.0))
 	scale = form * _even
-	queue_redraw()
+	var now := _looks()
+	if now != _drawn:                    # 바뀌었을 때만 다시 그린다
+		_drawn = now
+		queue_redraw()
+
+
+## 그림이 달라지는 값들. 더 그리는 자식은 덧붙인다
+func _looks() -> Array:
+	return [picture, fill, size, margin, caption, room_below, badge, shadow, keys and has_focus()]
 
 
 ## 맞혔을 때: 말랑하게 눌렸다 늘어났다 돌아온다

@@ -179,6 +179,11 @@ func _send(what: String, value: Variant) -> void:
 		material.set_shader_parameter(what, value)
 
 
+## 만화풍의 굵은 윤곽선을 두른다(레이싱마을)
+func outline() -> void:
+	_send("ink", 1.0)
+
+
 ## 그림을 좌우로 뒤집어 쓰는지
 func turned(flip: bool) -> void:
 	_send("turned", -1.0 if flip else 1.0)

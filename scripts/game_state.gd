@@ -11,6 +11,7 @@ const Cars := preload("res://data/car_data.gd")
 const Snacks := preload("res://data/snack_data.gd")
 const Streets := preload("res://data/street_data.gd")
 const Yards := preload("res://data/yard_data.gd")
+const Races := preload("res://data/race_data.gd")
 const Cards := preload("res://data/card_data.gd")
 const SaveStore := preload("res://scripts/save_store.gd")
 
@@ -30,6 +31,7 @@ var car_color: String:                   # 지금 타는 자동차의 색
 
 var intro_done := false                  # 시작 의식을 마쳤는지
 var cleared: Array[String] = []          # 깬 미션("garage/tire" 꼴)
+var race_stickers := {}                  # 레이싱마을에서 모은 스티커 id → 받은 횟수
 var trophies: Array[String] = []         # 모은 트로피
 var to_celebrate := ""                   # 새로 열렸는데 월드맵에서 아직 축하하지 않은 마을
 
@@ -179,7 +181,7 @@ func next_mission(village: String) -> Dictionary:
 func clear_mission(village: String, mission: String) -> Dictionary:
 	var first := not is_cleared(village, mission)
 	var reward := {"coins": Missions.FIRST_COINS if first else Missions.AGAIN_COINS,
-		"stickers": Missions.FIRST_STICKERS if first else 0, "trophy": "", "opened": ""}
+		"stickers": Missions.FIRST_STICKERS if first else 0, "trophy": "", "race_sticker": "", "opened": ""}
 	coins += reward.coins
 	stickers += reward.stickers
 	if first:
@@ -188,12 +190,24 @@ func clear_mission(village: String, mission: String) -> Dictionary:
 	if trophy != "" and trophy not in trophies:
 		reward.trophy = trophy
 		trophies.append(trophy)
+	if village == "racing":
+		reward.race_sticker = _next_race_sticker()
+		race_stickers[reward.race_sticker] = race_stickers.get(reward.race_sticker, 0) + 1
 	refresh_streets(village)
 	var next := World.index_of(village) + 1
 	if next_mission(village).is_empty() and next < World.VILLAGES.size():
 		reward.opened = _open(World.VILLAGES[next].id)
 	_commit()
 	return reward
+
+
+## 이번에 받을 레이싱 스티커: 없는 것부터 차례로, 다 모았으면 가장 적게 받은 것
+func _next_race_sticker() -> String:
+	var best: String = Races.STICKERS[0].id
+	for s in Races.STICKERS:
+		if race_stickers.get(s.id, 0) < race_stickers.get(best, 0):
+			best = s.id
+	return best
 
 
 func celebrated() -> void:
@@ -375,6 +389,12 @@ func load_game() -> void:
 		for t in Missions.trophies():
 			if t.id in cups:
 				trophies.append(t.id)
+	race_stickers = {}
+	var won: Variant = data.get("race_stickers")
+	if won is Dictionary:
+		for s in Races.STICKERS:
+			if _count(won.get(s.id)) > 0:
+				race_stickers[s.id] = _count(won[s.id])
 	_load_street(data)
 	var fresh: Variant = data.get("to_celebrate")
 	to_celebrate = fresh if fresh is String and is_unlocked(fresh) else ""
@@ -449,7 +469,7 @@ func _commit() -> void:
 	var fresh := _earn_cards()
 	SaveStore.write(JSON.stringify({
 		"version": 1, "coins": coins, "stickers": stickers, "unlocked": unlocked, "car_color": car_color,
-		"intro_done": intro_done, "cleared": cleared, "trophies": trophies, "garage": garage, "car": car, "items": items, "snacks": snacks, "finale_seen": finale_seen,
+		"intro_done": intro_done, "cleared": cleared, "trophies": trophies, "race_stickers": race_stickers, "garage": garage, "car": car, "items": items, "snacks": snacks, "finale_seen": finale_seen,
 		"tally": tally, "chores_done": chores_done, "stories": stories, "decor": decor, "yard": yard, "cards": cards, "cards_new": cards_new,
 		"to_celebrate": to_celebrate}))
 	changed.emit()

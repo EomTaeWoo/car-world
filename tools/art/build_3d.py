@@ -1837,7 +1837,8 @@ def do_props(only=None):
         if size[1] > size[0]:
             bpy.context.scene.camera.data.sensor_fit = "HORIZONTAL"
         build(Group((0, 0, 0), turn))
-        save(render(size, True), name)
+        im = render(size, True)
+        save(toon(im, thick=7) if name == "podium" else im, name)
 
 
 def iso_room(name, wall, trim, floor, furnish):
@@ -2073,55 +2074,159 @@ def streak(im, wide=56):
     return Image.fromarray((out + .5).clip(0, 255).astype("uint8"), "RGBA").resize((a.shape[1] // 4, a.shape[0]))
 
 
+ROAD_ROWS = (638, 1018)       # 길의 위와 아래 끝(화면 px)
+INK = (92, 62, 84)             # 만화 윤곽선의 색. 까맣지 않은 부드러운 자두색
+
+
+def toon(im, marks=None, thick=6):
+    """만화풍의 굵고 부드러운 윤곽선(레이싱마을). marks는 물건마다 다른 색으로 칠한 그림. 없으면 그림의 바깥 둘레만 두른다"""
+    thick = thick * im.width / (marks.width if marks else im.width)
+    big = np.asarray(marks or im).astype("int16")
+    if marks:
+        near = np.zeros(big.shape[:2], bool)
+        for axis in (0, 1):
+            other = np.roll(big, 1, axis)
+            near |= (np.abs(other[..., :3] * (other[..., 3:] > 127) - big[..., :3] * (big[..., 3:] > 127)).max(2) > 24) | ((other[..., 3] > 127) != (big[..., 3] > 127))
+        near[0] = near[:, 0] = False
+    else:
+        near = big[..., 3] > 127
+    wide = np.tile(near, (1, 3)) if marks else near       # 옆으로 이어 붙이는 그림은 끝과 끝이 이어지게 두른다
+    line = Image.fromarray(wide.astype("uint8") * 255)
+    n = max(1, round(thick / (2 if marks else 1)))
+    for _ in range(n):         # 십자와 네모를 번갈아 넓히면 둥글게 번진다
+        line = line.filter(ImageFilter.MaxFilter(3)) if _ % 2 else ImageChops.lighter(ImageChops.lighter(ImageChops.offset(line, 1, 0), ImageChops.offset(line, -1, 0)), ImageChops.lighter(ImageChops.lighter(ImageChops.offset(line, 0, 1), ImageChops.offset(line, 0, -1)), line))
+    line = line.filter(ImageFilter.GaussianBlur(1.1))
+    if marks:
+        w = near.shape[1]
+        line = line.crop((w, 0, 2 * w, near.shape[0])).resize(im.size, Image.LANCZOS)
+    ink = Image.new("RGBA", im.size, (*INK, 0)); ink.putalpha(line)
+    if marks:
+        return Image.alpha_composite(im, ink)
+    return Image.alpha_composite(ink, im)
+
+
+def marks(size, ids):
+    """물건(ids: 이름 → 번호)마다 한 가지 색으로만 칠해 다시 그린다. 윤곽선을 찾는 데 쓴다"""
+    for m in bpy.data.materials:
+        nt = m.node_tree
+        e, o = nt.nodes.new("ShaderNodeEmission"), nt.nodes.new("ShaderNodeObjectInfo")
+        nt.links.new(o.outputs["Color"], e.inputs[0]); nt.links.new(e.outputs[0], nt.nodes["Material Output"].inputs[0])
+    for o in bpy.data.objects:
+        k = ids.get(o.name)
+        if o.type in ("MESH", "CURVE"):
+            o.hide_render = k is None
+            o.color = ((k or 0) % 5 / 4, (k or 0) // 5 % 5 / 4, .3 + (k or 0) // 25 % 5 / 6, 1)
+    s = bpy.context.scene
+    s.cycles.use_denoising, s.cycles.samples = False, 1
+    return render(size, True)
+
+
+class Parts(dict):
+    """만드는 것마다 번호를 붙인다: with 대신 part(함수)로 부른다. 같은 번호끼리는 사이에 선이 없다"""
+
+    def __call__(self, build, *a, **kw):
+        before = set(bpy.data.objects.keys())
+        out = build(*a, **kw)
+        k = self.next = getattr(self, "next", 0) + 7
+        for name in set(bpy.data.objects.keys()) - before:
+            self[name] = k % 124 + 1
+        return out
+
+
+def puff_tree(g, at, s=1.0, color="5CC94A", fruit=None):
+    """만화 나무: 동글동글한 구름 모양 잎"""
+    t = Group(at, 0, s, g)
+    t.cyl((0, 0, .3), .13, .7, "A9683A", top=.1, r=.05)
+    for x, y, z, r in ((0, 0, 1.12, .52), (-.4, .02, .86, .34), (.4, .02, .88, .36), (-.2, .05, 1.42, .34), (.24, .05, 1.4, .32)):
+        t.blob((x, y, z), (r, r * .8, r * .92), color, bump=0)
+    t.blob((-.16, -.3, 1.42), (.2, .1, .12), "B9F08A", bump=0)
+    if fruit:
+        for x, z in ((-.36, .86), (.34, .8), (.02, 1.0), (.3, 1.3), (-.12, 1.26)):
+            t.blob((x, -.44 + abs(x) * .2, z), (.085,) * 3, fruit, bump=0)
+
+
+def puff_bush(g, at, s=1.0, color="4FBF48", dots="FFFFFF"):
+    t = Group(at, 0, s, g)
+    for x, z, r in ((-.32, .16, .26), (.32, .16, .27), (0, .24, .36)):
+        t.blob((x, 0, z), (r, r * .7, r * .9), color, bump=0)
+    for x, z in ((-.34, .22), (-.08, .34), (.16, .2), (.38, .24)):
+        t.blob((x, -.26, z), (.065,) * 3, dots, bump=0)
+
+
 def do_track():
-    """경주 화면: 옆으로 끝없이 이어 붙이는 트랙(track)과 먼 언덕(track_hills). 하늘은 게임이 칠한다.
-    화면 760px 높이가 y=0, 1단위가 100px이다"""
+    """경주 화면(유아 만화풍): 옆으로 끝없이 이어 붙이는 풀밭(track), 게임이 휘어 그리는 길 띠(track_road), 먼 언덕(track_hills). 하늘은 게임이 칠한다.
+    화면 760px 높이가 y=0, 1단위가 100px이다. 길의 자리는 게임의 race_track.gd와 함께 쓴다"""
     tilt = math.radians(ISO)
     up = (760 - 540) / 100 / math.cos(tilt)          # 카메라 가운데가 화면 540px에 오도록
     row = lambda px: (760 - px) / 100 / math.sin(tilt)   # 화면 높이(px) → 땅의 y
-    reset()
-    ortho(PERIOD, ISO, (0, 0, up))
-    g = Group()
-    g.box((0, (row(430) + row(1200)) / 2, -.3), (PERIOD * 4, row(430) - row(1200), .6), "97DA55", r=0, rough=1, smooth=False, tex="lawn_loop")
-    g.box((0, (row(655) + row(1035)) / 2, .02), (PERIOD * 4, row(655) - row(1035), .06), "6A6874", r=0, rough=1, smooth=False, tex="asphalt_loop")
-    for px in (655, 1035):
-        for i in range(-24, 24):
-            g.box((i * 1.5 + .75, row(px), .1), (1.46, .4, .24), "FFFFFF" if i % 2 else "F04A3C", r=.06, bump=0)
-    for px in (782, 908):
-        for i in range(-12, 12):
-            g.box((i * 3 + 1.5, row(px), .06), (1.5, .2, .02), "FFFFFF", r=0, bump=0)
+
+    def scene():
+        reset()
+        ortho(PERIOD, ISO, (0, 0, up))
+        return Group(), Parts()
+
+    def finish(ids, transparent):
+        im = level(render((2400, 1080), transparent))
+        return toon(im, marks((4800, 2160), ids), 6)
+
+    g, part = scene()
+    g.box((0, (row(430) + row(1200)) / 2, -.3), (PERIOD * 4, row(430) - row(1200), .6), "8FE04F", r=0, rough=1, smooth=False)
+    for i in range(-24, 24, 2):                      # 깎은 자국 같은 넓은 줄무늬
+        g.box((i * 2 + 1, (row(430) + row(1200)) / 2, 0), (2, row(430) - row(1200), .012), "A2EA62", r=0, rough=1, smooth=False)
     for k in (-1, 0, 1):
         rng.seed(11)
         t = Group((k * PERIOD, 0, 0), 0, 1, g)
-        for x, px, z in ((-11, 520, 2.0), (-8.6, 480, 1.7), (-1.2, 470, 1.9), (.8, 510, 1.6), (5.6, 480, 2.0), (10.4, 500, 1.8)):
-            tree(t, (x, row(px), 0), z, rng.choice(("4FAE3F", "5DBB45")), rng.choice((None, "F04A3C")))
-        for x, px in ((-9.6, 600), (-6.7, 590), (1.6, 600), (7.5, 595), (11.4, 610)):
-            bush(t, (x, row(px), 0), 1.5, "55B446", rng.choice(("FFFFFF", "FF8FC0", "FFD93D")))
-        st = Group((-4.1, row(545), 0), 0, 1, t)     # 관중석: 꼬마 자동차들이 응원한다
+        for x, px, z, c, f in ((-11, 500, 2.0, "4CC04A", "F04A3C"), (-8.4, 470, 1.6, "6FD250", None), (-1.0, 462, 1.75, "6FD250", "FF8FC0"), (1.1, 500, 1.5, "4CC04A", None), (5.7, 470, 2.0, "4CC04A", "FFB52E"), (10.2, 488, 1.75, "6FD250", None)):
+            part(puff_tree, t, (x, row(px), 0), z, c, f)
+        for x, px, c in ((-9.7, 556, "FFD93D"), (-6.7, 550, "FF8FC0"), (2.0, 556, "FFFFFF"), (7.6, 552, "FFD93D"), (11.4, 560, "FF8FC0")):
+            part(puff_bush, t, (x, row(px), 0), 1.5, "4FBF48", c)
+        st = Group((-4.1, row(520), 0), 0, 1, t)     # 관중석: 꼬마 자동차들이 응원한다
         for i in range(3):
-            st.box((0, i * .9, .3 + i * .45), (4.4, .95, .6 + i * .9), ("FF8A7A", "FFD0C9", "FF8A7A")[i], r=.05)
+            part(st.box, (0, i * .9, .3 + i * .45), (4.5, .95, .6 + i * .9), ("FF7A6A", "FFC2B8", "FF7A6A")[i], r=.1)
             for j in range(4):
-                mini_car(st, (-1.6 + j * 1.05 + (i % 2) * .2, i * .9 - .05, .6 + i * .9), rng.choice(("4AA3F0", "FFC93D", "7CC94A", "A974F5", "FF8FC0")), 0, .3)
-        awning(st, (0, 1.6, 4.0), 4.8, "FFFFFF", "F04A3C", n=10)
-        for x in (-2.2, 2.2):
-            st.cyl((x, 1.7, 2.0), .08, 4.0, "F4F1EC")
-        for x in (3.0, 9.0):
-            t.cyl((x, row(600), 1.1), .07, 2.2, "F4F1EC"); flag(t, (x + .05, row(600), 1.35), 1.2, .8)
-        tires(t, (4.4, row(615), 0), 3); tires(t, (5.2, row(618), 0), 2, "E5432F"); tires(t, (-11.8, row(615), 0), 2, "E5432F")
-        for x in (2.3, 6.4, -.4):
-            cone(t, (x, row(622), 0), 1.4)
-    f = level(render((2400, 1080), True))
+                part(mini_car, st, (-1.6 + j * 1.05 + (i % 2) * .2, i * .9 - .05, .6 + i * .9), rng.choice(("4AA3F0", "FFC93D", "7CC94A", "A974F5", "FF8FC0")), 0, .32)
+        for x in (-2.15, 2.15):
+            part(st.cyl, (x, 2.0, 2.0), .09, 4.0, "FFFFFF")
+        part(awning, st, (0, 1.6, 4.0), 4.9, "FFFFFF", "F04A3C", n=8)
+        for x in (3.3, 8.9):
+            part(lambda: (t.cyl((x, row(556), 1.1), .08, 2.2, "FFFFFF"), t.blob((x, row(556), 2.25), (.14,) * 3, "FFD93D", bump=0)))
+            part(flag, t, (x + .05, row(556), 1.3), 1.25, .85, 4, 3)
+        for x, n, c in ((4.4, 2, "FFD93D"), (-12.0 + .4, 2, "4AA3F0")):
+            for i in range(n):
+                part(t.ring, (x, row(560), .16 + i * .3), .26, .16, "FFFFFF" if i % 2 else c)
+    f = finish(part, True)
     save(f, "track", 88)
     save(streak(f), "track_blur", 88)
-    reset()
-    ortho(PERIOD, 14, (0, 0, 0))
-    g = Group()
-    for k in (-1, 0, 1):
-        for x, w, h in ((-9, 5.5, 2.6), (-2.5, 6, 3.3), (4, 5, 2.4), (10, 5.5, 3.0)):
-            g.blob((x + k * PERIOD, 4, -3.2), (w, 2, h + .6), "A9DE63", bump=0)
-        for x, z, c in ((-7, 1.7, .9), (1, 2.0, 1.1), (8, 1.5, .8)):
-            cloud(g, (x + k * PERIOD, 0, z), c)
-    save(level(render((2400, 600), True)), "track_hills", 88)
+
+    g, part = scene()                                # 길 띠: 1px = 게임의 1px. 위아래로 두꺼운 연석이 있다
+    far, near = ROAD_ROWS
+    g.box((0, (row(far) + row(near)) / 2, .02), (PERIOD * 4, row(far) - row(near), .06), "8D8AAE", r=0, rough=1, smooth=False)
+    for o in list(bpy.data.objects):
+        if o.type == "MESH":
+            part[o.name] = 1
+    for px in (far, near):
+        for i in range(-24, 24):
+            part(g.box, (i * 1.5 + .75, row(px), .13), (1.44, .56, .3), "FFFFFF" if i % 2 else "FF5548", r=.14, bump=0)
+    for px in (far + 127, near - 127):
+        for i in range(-12, 12):
+            o = g.box((i * 3 + 1.5, row(px), .06), (1.5, .34, .03), "FFF3C4", r=0, bump=0)
+    f = finish(part, True).crop((0, far - 42, 2400, near + 42))
+    save(f, "track_road", 90)
+    save(streak(f), "track_road_blur", 88)
+
+    def hills():
+        reset()
+        ortho(PERIOD, 14, (0, 0, 0))
+        g, part = Group(), Parts()
+        for k in (-1, 0, 1):
+            for x, w, h, c in ((-9, 5.5, 2.6, "B5EA6E"), (-2.5, 6, 3.3, "A2E060"), (4, 5, 2.4, "B5EA6E"), (10, 5.5, 3.0, "A2E060")):
+                part(g.blob, (x + k * PERIOD, 4, -3.2), (w, 2, h + .6), c, bump=0)
+            for x, z, c in ((-7, 1.7, .9), (1, 2.0, 1.1), (8, 1.5, .8)):
+                part(cloud, g, (x + k * PERIOD, 0, z), c)
+        return part
+    ids = hills()
+    im = level(render((2400, 600), True))
+    save(toon(im, marks((4800, 1200), ids), 4), "track_hills", 88)
 
 
 def p_gate(g):
@@ -2167,7 +2272,8 @@ def do_race_props():
         reset(); ortho(width, elevation, (0, 0, z))
         bpy.context.scene.camera.data.sensor_fit = "HORIZONTAL"
         build(Group((0, 0, 0), turn))
-        save(render(size, True), name)
+        im = render(size, True)
+        save(toon(im, thick=6 if name == "gate" else 8) if name in ("gate", "signal") else im, name)
 
 
 def do_snackbar():

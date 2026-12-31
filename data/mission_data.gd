@@ -56,12 +56,7 @@ const WASH_TAP := 0.35
 const WASH_PASS := 2.2              # 세차기가 자동차를 한 번 훑는 시간(초)
 
 
-## 달리기: 결승선까지 거리(px), 한 번 누를 때 붙는 속도, 최고 속도(px/초), 속도가 줄어드는 빠르기, 안내를 다시 띄우는 시간(초)
-const RUN_LENGTH := 7000.0
-const RUN_PUSH := 190.0
-const RUN_MAX := 950.0
-const RUN_SLOWDOWN := 0.55
-const RUN_REMIND := 2.5
+## 달리기의 수치는 data/race_data.gd에 있다
 
 ## 신호등: 신호등 개수, 신호등 사이 거리(px), 빨간불 시간(초, 최소·최대), 노란불 시간(초)
 const SIGNAL_COUNT := 3
