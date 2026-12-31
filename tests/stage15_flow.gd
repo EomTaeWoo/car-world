@@ -124,7 +124,7 @@ func race() -> void:
 	var waited := false
 	var before_line := true
 	var asleep := false
-	var shots := {2350.0: "coins", 3900.0: "curve", 4760.0: "bump", 5560.0: "balloon", 6050.0: "praise", 23250.0: "waiting"}
+	var shots := {1420.0: "coins", 3500.0: "curve", 4760.0: "bump", 5390.0: "balloon", 6050.0: "praise", 23250.0: "waiting"}
 	while not m.finished:
 		await get_tree().process_frame
 		t += get_process_delta_time()
