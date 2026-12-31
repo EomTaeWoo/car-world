@@ -31,6 +31,7 @@ var car_color: String:                   # 지금 타는 자동차의 색
 
 var intro_done := false                  # 시작 의식을 마쳤는지
 var cleared: Array[String] = []          # 깬 미션("garage/tire" 꼴)
+var race: String = Missions.RACES[0].id  # 마지막에 고른 레이싱: run(무지개), cup(씽씽)
 var race_stickers := {}                  # 레이싱마을에서 모은 스티커 id → 받은 횟수
 var trophies: Array[String] = []         # 모은 트로피
 var to_celebrate := ""                   # 새로 열렸는데 월드맵에서 아직 축하하지 않은 마을
@@ -199,6 +200,13 @@ func clear_mission(village: String, mission: String) -> Dictionary:
 		reward.opened = _open(World.VILLAGES[next].id)
 	_commit()
 	return reward
+
+
+## 두 가지 레이싱 가운데 하나를 골랐다. 다음에 오면 그 카드가 먼저 보인다
+func choose_race(id: String) -> void:
+	if id != race and Missions.RACES.any(func(r: Dictionary) -> bool: return r.id == id):
+		race = id
+		_commit()
 
 
 ## 이번에 받을 레이싱 스티커: 없는 것부터 차례로, 다 모았으면 가장 적게 받은 것
@@ -389,6 +397,7 @@ func load_game() -> void:
 		for t in Missions.trophies():
 			if t.id in cups:
 				trophies.append(t.id)
+	race = data.race if data.get("race") in Missions.RACES.map(func(r: Dictionary) -> String: return r.id) else Missions.RACES[0].id
 	race_stickers = {}
 	var won: Variant = data.get("race_stickers")
 	if won is Dictionary:
@@ -469,7 +478,7 @@ func _commit() -> void:
 	var fresh := _earn_cards()
 	SaveStore.write(JSON.stringify({
 		"version": 1, "coins": coins, "stickers": stickers, "unlocked": unlocked, "car_color": car_color,
-		"intro_done": intro_done, "cleared": cleared, "trophies": trophies, "race_stickers": race_stickers, "garage": garage, "car": car, "items": items, "snacks": snacks, "finale_seen": finale_seen,
+		"intro_done": intro_done, "cleared": cleared, "trophies": trophies, "race": race, "race_stickers": race_stickers, "garage": garage, "car": car, "items": items, "snacks": snacks, "finale_seen": finale_seen,
 		"tally": tally, "chores_done": chores_done, "stories": stories, "decor": decor, "yard": yard, "cards": cards, "cards_new": cards_new,
 		"to_celebrate": to_celebrate}))
 	changed.emit()

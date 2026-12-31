@@ -52,7 +52,8 @@ func update(at: Vector2, rolling: float, delta: float, heading := Vector2.ZERO) 
 	_next -= delta
 	if now > 260.0 and _next <= 0.0 and puffs.size() < PUFFS:
 		_next = randf_range(0.035, 0.07)
-		puffs.append({"age": 0.0, "x": at.x, "y": at.y + randf_range(-10.0, 6.0), "size": randf_range(16.0, 30.0), "drift": -now * 0.42 if staying else 0.0})
+		var side := signf(snappedf(way.x, 0.01))      # 앞뒤를 보고 달리면 먼지는 두 바퀴 뒤에서 제자리에 인다
+		puffs.append({"age": 0.0, "x": at.x + (0.0 if side != 0.0 else [-110.0, 110.0].pick_random()), "y": at.y + randf_range(-10.0, 6.0), "size": randf_range(16.0, 30.0), "drift": -now * 0.42 * absf(side) if staying else 0.0})
 	for p in puffs:
 		p.age += delta
 		p.x += p.drift * delta

@@ -87,11 +87,12 @@ func village() -> void:
 
 
 func race() -> void:
-	await enter("run")
+	await enter("cup")
 	await until(func() -> bool: return main.screen.started, 6.0)
 	var m: Node2D = main.screen
-	touch(center(m.button), true)
-	await wait(1.0)
+	for i in 8:
+		tap(center(m.button))
+		await wait(0.12)
 	check(Sound._engine.playing and Sound._engine.volume_db > -30.0, "달리는 동안 엔진음이 난다")
 	var turned := {}
 	for i in 20:
@@ -99,7 +100,6 @@ func race() -> void:
 		await get_tree().process_frame
 	check(turned.size() == 4 and turned.values().all(func(ok: bool) -> bool: return ok), "친구 자동차의 바퀴도 구른다")
 	await shot("race")
-	touch(center(m.button), false)
 	Sound._speaker.stop()
 	tap(m.friends[1].get_global_transform_with_canvas().origin - Vector2(0, 100))
 	await wait(0.1)
@@ -107,7 +107,7 @@ func race() -> void:
 	while not m.finished:
 		m._push()
 		await wait(0.12)
-	await until(func() -> bool: return m.done, 5.0)
+	await until(func() -> bool: return m.done, 12.0)
 	await wait(0.5)
 	await shot("party")
 	check(Burst.alive > 60 and Burst.alive <= Burst.MOST, "성공 폭죽: 조각 %d개" % Burst.alive)

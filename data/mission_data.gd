@@ -11,8 +11,7 @@ const MISSIONS := {
 			"script": "res://scripts/mission_wash.gd"},
 	],
 	"racing": [
-		{"id": "run", "name": "달리기", "guide": "친구들과 달려 봐요!", "picture": "gate", "trophy": "trophy_run",
-			"script": "res://scripts/mission_run.gd"},
+		{"id": "run", "name": "달리기", "guide": "어떤 레이싱을 할까요?", "picture": "gate", "trophy": "trophy_run"},
 		{"id": "signal", "name": "신호등 출발", "guide": "초록불에 출발해요!", "picture": "signal", "trophy": "trophy_signal",
 			"script": "res://scripts/mission_signal.gd"},
 	],
@@ -25,6 +24,12 @@ const MISSIONS := {
 			"script": "res://scripts/mission_sign.gd"},
 	],
 }
+
+## 달리기의 두 가지 버전. 둘 다 같은 미션(racing/run)이라 어느 쪽을 해도 보상과 트로피는 같다. 처음에는 앞의 것이 골라져 있다
+const RACES: Array[Dictionary] = [
+	{"id": "run", "name": "무지개 레이싱", "picture": "race_card_run", "script": "res://scripts/mission_run.gd"},
+	{"id": "cup", "name": "씽씽 레이싱", "picture": "race_card_cup", "script": "res://scripts/mission_cup.gd"},
+]
 
 const FIRST_COINS := 5              # 처음 깼을 때
 const FIRST_STICKERS := 1           # 별 스티커는 업적이라 미션마다 한 번만
@@ -56,7 +61,7 @@ const WASH_TAP := 0.35
 const WASH_PASS := 2.2              # 세차기가 자동차를 한 번 훑는 시간(초)
 
 
-## 달리기의 수치는 data/race_data.gd에 있다
+## 달리기 두 가지의 수치는 data/race_data.gd에 있다
 
 ## 신호등: 신호등 개수, 신호등 사이 거리(px), 빨간불 시간(초, 최소·최대), 노란불 시간(초)
 const SIGNAL_COUNT := 3
@@ -66,6 +71,16 @@ const SIGNAL_YELLOW := 0.7
 ## 빨간불에 누르면 적어도 이만큼은 다시 기다린다. 계속 눌러도 끝없이 늘지 않게 신호등마다 횟수를 정해 둔다.
 const SIGNAL_WAIT_AGAIN := 1.4
 const SIGNAL_WAIT_LIMIT := 2
+## 초록불에 누르면 저절로 다음 신호등까지 달린다. 달리는 동안 톡톡 누르면 더 빨라진다(px/초, px/초²)
+const SIGNAL_SPEED := 760.0
+const SIGNAL_TAP := 110.0
+const SIGNAL_MOST := 1150.0
+const SIGNAL_DRAG := 260.0                # 더해진 빠르기는 초마다 이만큼 줄어든다
+const SIGNAL_UP := 1500.0
+const SIGNAL_BRAKE := 1500.0
+## 겨루는 버스: 초록불을 보고 출발하기까지 걸리는 시간(초), 달리는 빠르기(px/초). 구간마다 새로 정한다
+const SIGNAL_RIVAL_WAIT := Vector2(0.45, 1.1)
+const SIGNAL_RIVAL_SPEED := Vector2(780.0, 930.0)
 
 
 ## 공부마을 문제: 이만큼 틀리면 정답이 살짝 커졌다 작아지며 알려 준다
@@ -110,6 +125,17 @@ static func trophies() -> Array[Dictionary]:
 
 static func of(village: String) -> Array:
 	return MISSIONS.get(village, [])
+
+
+## 마을 입구에 놓이는 카드들. 달리기는 두 버전이 따로 놓인다
+static func cards(village: String) -> Array:
+	var all := []
+	for m: Dictionary in of(village):
+		if m.id == "run":
+			all.append_array(RACES)
+		else:
+			all.append(m)
+	return all
 
 
 static func find(village: String, id: String) -> Dictionary:

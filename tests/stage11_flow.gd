@@ -157,12 +157,13 @@ func race() -> void:
 	main.go_village("racing")
 	await until(func() -> bool: return main.in_village() and not main.switching and main.screen.village.id == "racing", 4.0)
 	await wait(1.4)
-	await enter("run")
+	await enter("cup")
 	await until(func() -> bool: return main.screen.started, 6.0)
 	var m: Node2D = main.screen
 	var still: float = m._blur.get_shader_parameter("amount")
-	touch(center(m.button), true)
-	await wait(1.4)
+	for i in 20:
+		tap(center(m.button))
+		await wait(0.08)
 	var fast: float = m._blur.get_shader_parameter("amount")
 	check(still == 0.0 and fast > 0.25 and fast <= Light.BLUR_MOST, "서 있으면 또렷하고 빨리 달리면 배경이 옆으로 흐른다(흐림 %.0f%%)" % (fast * 100.0))
 	check(m._tiles.all(func(t: Sprite2D) -> bool: return t.material in m._blurs) and m._blurs.all(func(b: ShaderMaterial) -> bool: return b.get_shader_parameter("amount") == fast) and m.car.material == null and m.friends[0]._sprite.material == m.friends[0].face.material, "자동차와 친구들은 흐려지지 않는다")

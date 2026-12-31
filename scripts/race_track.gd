@@ -59,7 +59,12 @@ var _gate := Sprite2D.new()
 var _marks := Node2D.new()               # 도로 위 결승선 무늬
 var _grid := Node2D.new()                # 도로 위 출발 그리드
 var podium: Podium
+var engine_top := 950.0                  # 엔진 소리가 가장 높아지는 빠르기
+var party_words := "모두 멋지게 달렸어요!"
+var prizes: Array[int] = []              # 겨루기에서 시상대의 자리마다 받는 트로피 개수
 var _blurred := 0.0
+var _tap_at := -1
+var _tap_touch := false
 
 
 func _backdrop() -> void:
@@ -126,6 +131,20 @@ func _push() -> void:
 	pass
 
 
+## 톡톡 누르는 게임: 한 번의 터치는 마우스로도 들어온다(emulate_mouse_from_touch). 같은 프레임에 다른 쪽에서 이미 셌으면 거짓.
+## 터치를 따로 보는 덕분에 두 손가락으로 번갈아 눌러도 모두 센다
+func is_new_tap(by_touch: bool) -> bool:
+	var now := Engine.get_process_frames()
+	var same := by_touch != _tap_touch and now == _tap_at
+	_tap_touch = by_touch
+	_tap_at = now
+	return not same
+
+
+func is_on_button(event: InputEvent) -> bool:
+	return event is InputEventScreenTouch and event.pressed and button.visible and Rect2(button.position, button.size).has_point(make_input_local(event).position)
+
+
 ## 자식이 채운다: 누르던 손을 뗐을 때
 func _release() -> void:
 	pass
@@ -179,7 +198,7 @@ func scroll() -> void:
 	car.speed = velocity
 	car.trail = trail_at(velocity)
 	if velocity > 30.0:
-		Sound.engine(car.kind(), clampf(velocity / 950.0, 0.0, 1.0))
+		Sound.engine(car.kind(), clampf(velocity / engine_top, 0.0, 1.0))
 	queue_redraw()
 
 
@@ -211,14 +230,14 @@ func _exit_tree() -> void:
 	Engine.time_scale = 1.0              # 느린 순간에 나가도 다른 화면은 제 빠르기다
 
 
-## 모두 결승선을 지났다: 순위 없이 다 같이 축하한다
+## 모두 결승선을 지났다: 다 같이 축하한다
 func party() -> void:
 	button.hide()
 	bubble.dismiss()
 	velocity = 0.0
 	Sound.layer("party")
 	sparks.spray("star", car.position - Vector2(0, 160), 12, 60.0)
-	Burst.fire(self, Vector2(HOME_X, 560), 40)
+	Burst.fire(self, Vector2(car.position.x, 560), 40)
 	car.cheer()
 	for friend in friends:
 		friend.moving = false
@@ -228,23 +247,30 @@ func party() -> void:
 	complete()
 
 
-## 시상대가 올라오고 다 같이 올라선다. 내가 가운데
+## 시상대에 서는 차례: 가운데, 왼쪽, 오른쪽. 겨루지 않는 게임에서는 내가 가운데
+func _team() -> Array[Node2D]:
+	var team: Array[Node2D] = [car]
+	team.append_array(friends)
+	if team.size() < Podium.TOPS.size():
+		team.append(guide)
+	return team
+
+
+## 시상대가 올라오고 다 같이 올라선다
 func _climb() -> void:
 	podium = Podium.new()
 	podium.position = PODIUM_AT + Vector2(0, 620)
 	podium.z_index = 5
 	add_child(podium)
-	var team: Array[Node2D] = [car]
-	team.append_array(friends)
-	if team.size() < Podium.TOPS.size():
-		team.append(guide)
+	var team := _team()
 	Sound.layer("lift_up")
 	await create_tween().tween_property(podium, "position", PODIUM_AT, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).finished
 	say_at = Vector2(330, 470)
-	say(preload("res://assets/sprites/star.svg"), "모두 멋지게 달렸어요!")
+	say(preload("res://assets/sprites/star.svg"), party_words)
 	for i in team.size():
 		var one := team[i]
 		one.z_index = 7 if i == 0 else 6
+		one.show()
 		var from := one.position
 		var to := PODIUM_AT + Podium.top(i)
 		var big := one.scale
@@ -257,9 +283,28 @@ func _climb() -> void:
 	Sound.layer("land")
 	for one in team:
 		one.cheer()
+	_give_prizes()
 	Burst.fire(self, PODIUM_AT - Vector2(0, 520), 40, 900.0)
 	sparks.spray("star", PODIUM_AT - Vector2(0, 420), 12, 260.0)
-	await wait(1.3)
+	await wait(1.3 if prizes.is_empty() else 2.2)      # 트로피를 볼 시간을 더 준다
+
+
+## 시상대에 선 모두의 머리 위에 트로피가 자리마다 정해진 개수만큼 톡톡 나타난다
+func _give_prizes() -> void:
+	for i in prizes.size():
+		for n in prizes[i]:
+			var cup := Sprite2D.new()
+			cup.texture = preload("res://assets/sprites/race_cups.svg")
+			cup.region_enabled = true
+			cup.region_rect = Rect2(300, 0, 150, 150)
+			cup.position = PODIUM_AT + Podium.top(i) + Vector2((n - (prizes[i] - 1) / 2.0) * 92.0, -295.0)
+			cup.scale = Vector2.ZERO
+			cup.z_index = 8
+			add_child(cup)
+			var pop := create_tween()
+			pop.tween_interval(0.15 + n * 0.18)
+			pop.tween_callback(Sound.play.bind("plop", 1.0 + n * 0.15))
+			pop.tween_property(cup, "scale", Vector2(0.62, 0.62), 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 ## 길과 풀밭의 띠를 굽이에 맞춰 출발선 앞부터 결승선 너머까지 토막으로 한 번만 만들어 둔다. 화면 밖의 토막은 고도가 그리지 않는다
