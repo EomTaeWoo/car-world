@@ -181,7 +181,13 @@ func _make_mission(id: String) -> Node2D:
 	for spot: Dictionary in [Cars.place(id), Snacks.place(id), Cars.YARD if id == "yard" else {}]:
 		if not spot.is_empty():
 			return _make_place(spot)
-	var mission: Node2D = load(Missions.find(village_id, id).script).new()
+	var want := Missions.find(village_id, id)
+	for race in Missions.RACES:          # 달리기 두 가지는 한 미션이다. 고른 것을 기억한다
+		if village_id == "racing" and race.id == id:
+			GameState.choose_race(id)
+			want = race
+			id = "run"
+	var mission: Node2D = load(want.script).new()
 	mission.completed.connect(_reward.bind(mission, id))
 	return mission
 

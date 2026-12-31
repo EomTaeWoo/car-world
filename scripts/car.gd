@@ -232,6 +232,11 @@ func cheer() -> void:
 	_hop(70.0 if big else 30.0)
 
 
+## 톡 누를 때마다 통통 튄다
+func hop(height: float) -> void:
+	_hop(height)
+
+
 func _hop(height: float) -> void:
 	if _jump:
 		_jump.kill()

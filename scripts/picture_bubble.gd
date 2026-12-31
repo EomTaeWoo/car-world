@@ -9,6 +9,7 @@ var pictures: Array[Texture2D] = []
 var text := ""
 var accent := Color("ff9f45")
 var written := true                      # 거짓이면 글자 없이 그림만 크게 보인다. 말은 소리로 한다
+var either := false                      # 그림 둘이 "이것 다음에 저것"이 아니라 "둘 가운데 하나"일 때. 화살표를 그리지 않는다
 var lean := 0.0                          # 몸통을 꼬리에서 옆으로 얼마나 밀지
 var _tween: Tween
 
@@ -24,6 +25,7 @@ func popup(at: Vector2, with: Array[Texture2D], words: String, seconds := 0.0, s
 	pictures = with
 	text = words
 	written = true
+	either = false
 	Sound.speak(words)               # 글을 못 읽는 아이도 알 수 있게 늘 소리로도 말한다
 	lean = shift
 	show()
@@ -74,7 +76,7 @@ func _draw() -> void:
 			fit *= 1.4
 		var shown := pictures[i].get_size() * fit
 		draw_texture_rect(pictures[i], Rect2(o + Vector2(SIZE.x * spots[i], 74 if written else 100) - shown / 2.0, shown), false)
-	if pictures.size() == 2:
+	if pictures.size() == 2 and not either:
 		var arrow := o + Vector2(SIZE.x / 2.0 - 40, 74)
 		draw_line(arrow, arrow + Vector2(50, 0), accent, 14.0, true)
 		draw_colored_polygon(PackedVector2Array([arrow + Vector2(44, -24), arrow + Vector2(80, 0), arrow + Vector2(44, 24)]), accent)

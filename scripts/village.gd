@@ -55,7 +55,7 @@ func _ready() -> void:
 	_add_touch(car, Rect2(-200, -290, 400, 370), _tap_car)
 	stage.add_child(guide)
 	stage.arrange()
-	var missions := Missions.of(village.id)
+	var missions := Missions.cards(village.id)
 	var next: Dictionary = GameState.next_mission(village.id)
 	if village.id == "tuning":           # 미션 대신 가게 세 곳
 		missions = Cars.PLACES
@@ -70,6 +70,11 @@ func _ready() -> void:
 		card.caption = m.name
 		card.badge = STAR if GameState.is_cleared(village.id, m.id) else null
 		card.pulse = not next.is_empty() and next.id == m.id
+		if m in Missions.RACES:           # 달리기 두 가지: 지난번에 고른 것이 노란 카드로 먼저 보인다
+			card.badge = STAR if GameState.is_cleared(village.id, "run") else null
+			card.pulse = m.id == GameState.race and (next.is_empty() or next.id == "run")
+			if m.id == GameState.race:
+				card.fill = Color("ffe9a0")
 		card.pressed.connect(func() -> void: mission_chosen.emit(m.id))
 		add_child(card)
 		cards[m.id] = card
@@ -81,7 +86,8 @@ func _ready() -> void:
 	street_button.pressed.connect(func() -> void: street_chosen.emit())
 	add_child(street_button)
 	if not missions.is_empty():
-		cards[next.id if not next.is_empty() else missions[0].id].grab_focus()
+		var first: String = next.id if not next.is_empty() else missions[0].id
+		cards[GameState.race if first == "run" else first].grab_focus()
 	add_child(friends)                    # 인사 말풍선이 카드보다 앞에 보인다
 	add_child(bubble)
 	if missions.any(func(m: Dictionary) -> bool: return m.has("trophy")):
@@ -139,7 +145,11 @@ func _guide(next: Dictionary) -> void:
 	else:
 		picture = "village_%s" % World.VILLAGES[mini(here + 1, World.VILLAGES.size() - 1)].id
 		words = "참 잘했어요!"
-	bubble.popup(guide.position - Vector2(-30, 235), [_picture(picture)], words)
+	var shown: Array[Texture2D] = [_picture(picture)]
+	if next.get("id") == "run":          # 두 카드의 그림을 나란히 보여 준다
+		shown.assign(Missions.RACES.map(func(r: Dictionary) -> Texture2D: return _picture(r.picture)))
+	bubble.popup(guide.position - Vector2(-30, 235), shown, words)
+	bubble.either = next.get("id") == "run"
 
 
 static func _picture(file: String) -> Texture2D:

@@ -13,7 +13,7 @@ func _ready() -> void:
 	await start()
 	check(main.place == "map" and GameState.coins == 15 and GameState.trophies.is_empty(), "단계 1의 저장에서 이어진다")
 	await visit("racing")
-	check(main.screen.cards.size() == 2 and main.screen.bubble.visible, "레이싱마을: 미션 카드 2장과 안내자 말풍선")
+	check(main.screen.cards.size() == 3 and main.screen.bubble.visible, "레이싱마을: 카드 3장(달리기 둘, 신호등)과 안내자 말풍선")
 	await shot("village")
 	await shelf(0)
 	await run()
