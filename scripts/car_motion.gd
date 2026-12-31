@@ -9,6 +9,7 @@ const LIFE := 0.55
 const MOST_LEAN := 0.12                  # 기울기의 상한. 얼굴이 또렷이 보이는 만큼만 기운다
 const MOST_SQUASH := 0.09
 
+var body := 1.0                          # 몸을 쓰는 성격. 듬직한 트럭은 작고 씩씩한 소방차는 크다
 var lean := 0.0                          # 차체 기울기(라디안). 앞이 들리면 양수
 var roll := 0.0                          # 돌 때 옆으로 쏠린 정도(라디안). 화면 오른쪽이 양수
 var squash := 0.0                        # 눌림(음수)과 펴짐(양수)의 비율
@@ -66,8 +67,8 @@ func press(how_hard: float) -> void:
 
 ## 그림에 몸의 움직임을 입힌다. side는 앞이 화면 오른쪽이면 1, 왼쪽이면 -1, 앞뒤를 보면 0. 발밑은 그대로 있다
 func pose(sprite: Node2D, side: float) -> void:
-	sprite.rotation += -lean * 0.35 * side
-	sprite.skew = -lean * 1.1 * side + roll
+	sprite.rotation += -lean * 0.35 * side * body
+	sprite.skew = -lean * 1.1 * side * minf(body, 1.1) + roll * minf(body, 1.1)
 	sprite.scale *= Vector2(1.0 - squash * 0.55, 1.0 + squash)
 
 

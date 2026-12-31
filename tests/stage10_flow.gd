@@ -65,7 +65,7 @@ func turning() -> void:
 		car.face_us()
 		car.cheer()
 		await get_tree().process_frame
-		if shown.size() != 8 or car._sheet != "big" or car._sprite.frame != Car.HAPPY_FRAME:
+		if shown.size() != 8 or car._sheet != "big" or car.face.mood != "happy":
 			bad.append("%s %s %s %d" % [entry.id, shown.keys(), car._sheet, car._sprite.frame])
 		car.queue_free()
 	for who: String in ["guide", "friend_bus", "friend_fire", "friend_police", "friend_baby"]:

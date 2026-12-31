@@ -58,11 +58,14 @@ func choose(id: String) -> void:
 		_refresh()
 	if new:
 		_stick()
+	else:
+		table.spin(car)                  # 바뀐 모습을 한 바퀴 돌려 보인다
 	car.cheer()
 
 
 ## 스티커를 척 붙인 자리가 반짝인다
 func _stick() -> void:
+	car.face_us()
 	var at := car.position + car.slap_sticker() * car.scale
 	Sound.layer("stick")
 	car.wobble(0.1)

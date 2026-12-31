@@ -1,7 +1,7 @@
 extends Node2D
 ## 자동차 캐릭터. 원점은 땅에 닿는 가운데. 그림은 tools/art/build_3d.py가 만든 3D 렌더링 시트.
 ## 월드맵(BIG = false)은 16방향, 다른 화면(BIG = true)은 큰 그림으로 8방향을 쓴다. 얼굴이 가장 잘 보이는 오른쪽 앞은
-## _big(바퀴 네 장과 기쁜 얼굴)과 _mood, 나머지는 _dir에 있고, 왼쪽 방향은 뒤집어 쓴다.
+## _big(구르는 바퀴 네 장과 꺾은 앞바퀴 두 장), 나머지는 _dir에 있고, 왼쪽 방향은 뒤집어 쓴다. 눈과 입은 car_face.gd가 그린다.
 ## 종류·색·스티커·바퀴는 지금 타는 자동차를 따른다. `look`을 주면 그 모습으로 보인다(상점, 차고).
 ## `speed`가 0보다 크면 바퀴가 돌고 통통 튄다.
 
@@ -12,10 +12,10 @@ const Decor := preload("res://scripts/car_decor.gd")
 const Motion := preload("res://scripts/car_motion.gd")
 const Iso := preload("res://scripts/iso.gd")
 const Feel := preload("res://data/juice_data.gd")
-const PAINT := preload("res://scripts/car_paint.gdshader")
-const HAPPY_FRAME := 4
+const Face := preload("res://scripts/car_face.gd")
 const IDLE_FRAME := 0
-const MOODS := ["wow", "sleepy"]         # <이름>_mood 그림의 칸 순서
+const STEER_LEFT := 4                    # 앞바퀴를 꺾은 칸. 다음 칸이 오른쪽
+const CELLS := {"map": Vector2(4, 4), "big": Vector2(3, 2), "dir": Vector2(4, 2), "bare": Vector2(1, 1)}
 const FRONT_RIGHT := 1                   # Iso.facing의 방향 번호
 const SIDES := [0, 2, 3, 4]              # _dir 그림의 칸 순서
 const BIG_UNIT := 159.0                  # 모델 1단위를 보여 줄 크기(px). 종류가 달라도 같은 크기로 보인다
@@ -32,6 +32,10 @@ var look := {}                           # {"car", "color", "sticker", "wheel"}.
 var frames_seen := {}                    # 보여 준 그림 번호와 방향(테스트가 본다)
 var ways_seen := {}
 
+var face := Face.new()
+var steer := 0.0                         # 앞바퀴를 꺾은 쪽(-1 왼쪽, 1 오른쪽). 서 있을 때만 보인다
+var bare := false                        # 왼쪽 앞바퀴를 뺀 모습(바퀴 미션)
+var _steer_left := 0.0
 var _sprite := Sprite2D.new()
 var _decor := Decor.new()
 var _model := ""
@@ -40,7 +44,7 @@ var _time := 0.0
 var _roll := 0.0
 var _happy := 0.0
 var _wow := 0.0
-var _sheet := ""                         # 지금 붙인 그림(big 또는 mood)
+var _sheet := ""                         # 지금 붙인 그림(CELLS의 이름)
 var _file := ""
 var _size := 1.0
 var _lift := 0.0                         # 점프 높이
@@ -59,15 +63,13 @@ func _init(use_big := false) -> void:
 
 
 func _ready() -> void:
-	var paint := ShaderMaterial.new()
-	paint.shader = PAINT
-	_sprite.material = paint
+	_sprite.material = face.material
 	_sprite.add_child(_decor)
 	add_child(_sprite)
 	_repaint()
 	GameState.changed.connect(_repaint)
 	Idle.woke.connect(func() -> void:
-		if _sheet == "mood":
+		if big and face.mood == "sleepy":
 			surprise(0.6))
 
 
@@ -99,15 +101,13 @@ func _process(delta: float) -> void:
 		var side := SIDES.find(way if flip > 0.0 else 8 - way)
 		_sprite.frame = side + 4 * (int(_roll / WHEEL_ADVANCE / 2.0) % 2 if speed > 0.0 else 0)
 		_decor.turn = SIDES[side] * TAU / 8.0
-	elif _happy > 0.0:
-		_show_sheet("big")
-		_sprite.frame = HAPPY_FRAME
-	elif _wow > 0.0 or asleep:
-		_show_sheet("mood")
-		_sprite.frame = MOODS.find(mood())
+	elif bare:
+		_show_sheet("bare")
 	else:
 		_show_sheet("big")
 		_sprite.frame = int(_roll / WHEEL_ADVANCE) % WHEEL_FRAMES if speed > 0.0 else IDLE_FRAME
+		if speed == 0.0 and steer != 0.0:
+			_sprite.frame = STEER_LEFT + int(steer > 0.0)
 	if big and _sheet != "dir":
 		_decor.turn = TAU / 8.0
 	_sprite.scale = Vector2(_size * flip, _size * squash)
@@ -115,9 +115,17 @@ func _process(delta: float) -> void:
 		_motion.pose(_sprite, flip if way % 4 != 0 else 0.0)
 	_sprite.scale *= Vector2(1.0 - form * 0.6, 1.0 + form)
 	_show_trail()
+	_steer_left = maxf(0.0, _steer_left - delta)
+	if _steer_left == 0.0 or speed > 0.0:
+		steer = 0.0
+	face.mood = mood()
+	face.talking = is_mine() and Sound.talks("me")
+	face.place(_sheet, CELLS[_sheet], _sprite.texture.get_size() / CELLS[_sheet], _decor.turn, _decor.unit, _decor.lift)
+	face.update(delta, self, BIG_UNIT if big else MAP_UNIT, _motion.lean + tilt * 2.0, flip, speed > 0.0)
 	ways_seen[way] = true
 	frames_seen[_sprite.frame if _sheet in ["big", "map"] else _sheet + str(_sprite.frame)] = true
 	_decor.roll = _roll
+	_decor.steer = steer if _sheet == "big" else 0.0
 	_decor.queue_redraw()
 	queue_redraw()
 
@@ -176,7 +184,16 @@ func follow(route: Curve2D, seconds: float) -> Tween:
 
 ## 얼굴이 보이게 앞쪽 가까운 대각선으로 돌아선다
 func face_us() -> void:
+	var turned := heading
 	heading = Iso.toward(7 if heading.x < -0.01 else FRONT_RIGHT)
+	if absf(turned.angle_to(heading)) > 0.2:
+		turn_wheels(signf(turned.angle_to(heading)))
+
+
+## 선 채로 앞바퀴를 잠깐 꺾는다(-1 왼쪽, 1 오른쪽)
+func turn_wheels(which: float, seconds: float = Face.Data.STEER_TIME) -> void:
+	steer = which
+	_steer_left = seconds
 
 
 ## 잠깐 기쁜 얼굴
@@ -203,7 +220,7 @@ func mood() -> String:
 
 ## 아무도 놀아 주지 않으면 존다. 달리는 중이거나 가게에 진열된 자동차는 졸지 않는다.
 func is_asleep() -> bool:
-	return Idle.asleep and speed == 0.0 and look.is_empty() and tint.a == 0.0
+	return Idle.asleep and speed == 0.0 and is_mine()
 
 
 ## 기뻐서 폴짝 뛰고 빵빵
@@ -237,7 +254,7 @@ func wobble(how_much := 0.12) -> void:
 	_reform([[-how_much, 0.09], [how_much * 0.6, 0.12], [-how_much * 0.25, 0.1], [0.0, 0.1]])
 
 
-## 볼이 부풀었다 꺼진다. 기쁜 얼굴일 때만 보인다
+## 볼이 부풀었다 꺼진다
 func puff_cheeks(seconds: float) -> void:
 	var tween := create_tween()
 	tween.tween_method(_cheek, 0.0, Feel.CHEEK, seconds * 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -245,12 +262,12 @@ func puff_cheeks(seconds: float) -> void:
 
 
 func cheek() -> float:
-	var now: Variant = (_sprite.material as ShaderMaterial).get_shader_parameter("cheek")
+	var now: Variant = face.sent("cheek")
 	return now if now else 0.0
 
 
 func _cheek(how_much: float) -> void:
-	(_sprite.material as ShaderMaterial).set_shader_parameter("cheek", how_much if _sheet == "big" else 0.0)
+	face.cheek(how_much)
 
 
 ## 새 스티커를 척 붙인다: 크게 나타나 눌리며 자리를 잡는다. 붙은 자리(이 자동차 기준)를 돌려준다
@@ -260,6 +277,32 @@ func slap_sticker() -> Vector2:
 	for step: Array in [[Vector2(0.8, 0.8), 0.14], [Vector2(1.25, 0.85), 0.09], [Vector2(0.92, 1.12), 0.1], [Vector2.ONE, 0.12]]:
 		tween.tween_property(_decor, "pop", step[0], step[1]).set_trans(Tween.TRANS_SINE)
 	return _sprite.transform * _decor.sticker_spot()
+
+
+## 몸의 한 점(모델 좌표: x 오른쪽, y 뒤, z 위)이 놓인 자리. 이 자동차와 같은 화면의 좌표. 멈춰서 앞을 볼 때 쓴다
+func where(at: Vector3) -> Vector2:
+	return transform * (_sprite.transform * _decor.spot(at))
+
+
+## 입 앞. 간식을 받아먹는 자리
+func mouth() -> Vector2:
+	var at: Array = Face.SHAPES.data[kind()].mouth
+	return where(Vector3(0, at[0] - 0.12, at[1] - 0.05))
+
+
+## 왼쪽 옆면의 한 점에 붙은 판. 오른쪽이 앞, 아래가 아래이고 한 단위가 100. 이 안에 그리면 몸과 함께 움직인다
+func panel(at: Vector3) -> Node2D:
+	var on := Node2D.new()
+	on.transform = _decor.plane(at) * Transform2D(0.0, Vector2(0.01, 0.01), 0.0, Vector2.ZERO)
+	_decor.add_child(on)
+	return on
+
+
+## 왼쪽 앞바퀴를 바꾼다(바퀴 미션). picture가 null이면 바퀴를 뺀 모습
+func set_near_wheel(picture: Texture2D) -> void:
+	bare = picture == null
+	_decor.near_front = picture
+	_decor.near_hidden = picture == null
 
 
 func _reform(steps: Array) -> void:
@@ -296,6 +339,11 @@ func _show_trail() -> void:
 		ghost.modulate.a = Feel.TRAIL_FADE[i] * trail
 
 
+## 내가 타는 자동차인가(가게에 진열된 것이나 손님이 아니다)
+func is_mine() -> bool:
+	return look.is_empty() and tint.a == 0.0
+
+
 ## 소리를 고르는 자동차 종류
 func kind() -> String:
 	return shown().car
@@ -303,7 +351,7 @@ func kind() -> String:
 
 ## 지금 보이는 모습
 func shown() -> Dictionary:
-	if tint.a > 0.0:                     # 손님은 꾸미지 않은 승용차
+	if tint.a > 0.0 and look.is_empty():      # 손님은 꾸미지 않은 승용차
 		return Cars.PLAIN.merged({"car": Cars.FIRST_CAR})
 	return GameState.look() if look.is_empty() else look
 
@@ -316,29 +364,29 @@ func wear(new_look: Dictionary) -> void:
 
 func _repaint() -> void:
 	var now := shown()
-	var paint := _sprite.material as ShaderMaterial
 	if now.car != _model:
 		_model = now.car
 		_load_model()
-	paint.set_shader_parameter("paint", tint if tint.a > 0.0 else Cars.paint(now.color))
+	face.paint(tint if tint.a > 0.0 else Cars.paint(now.color))
 	_decor.wear(now)
 
 
-## 그림판을 바꿔 끼운다: map(16방향), big(오른쪽 앞, 달리기·기쁨), mood(놀람·졸림), dir(나머지 방향)
+## 그림판을 바꿔 끼운다: map(16방향), big(오른쪽 앞), dir(나머지 방향), bare(바퀴를 뺀 모습)
 func _show_sheet(sheet: String) -> void:
 	if sheet == _sheet:
 		return
 	_sheet = sheet
 	_sprite.frame = 0
 	_sprite.texture = load("res://assets/sprites/%s_%s.webp" % [_file, sheet])
-	(_sprite.material as ShaderMaterial).set_shader_parameter("mask", load("res://assets/sprites/%s_%s_mask.webp" % [_file, sheet]))
-	_sprite.hframes = {"map": 4, "big": 3, "mood": 2, "dir": 4}[sheet]
-	_sprite.vframes = {"map": 4, "big": 2, "mood": 1, "dir": 2}[sheet]
+	_sprite.hframes = int(CELLS[sheet].x)
+	_sprite.vframes = int(CELLS[sheet].y)
 	_fit()
 
 
 func _load_model() -> void:
 	_file = "car" if _model == Cars.FIRST_CAR else _model
+	face.become(_model)
+	_motion.body = face.self_kind.body
 	_sheet = ""
 	_show_sheet("big" if big else "map")
 
@@ -355,3 +403,5 @@ func _fit() -> void:
 	# 그림에서 바퀴가 닿는 땅은 가운데보다 아래다(렌더링 카메라의 높이와 각도에서 나온 값)
 	_sprite.offset = Vector2(0, -_decor.lift * cos(_decor.elevation) * unit)
 	_decor.base = _sprite.offset
+	var cell: Vector2 = _sprite.texture.get_size() / CELLS[_sheet]
+	face.dress("%s_%s" % [_file, _sheet], Rect2(_sprite.offset - cell / 2.0, cell))

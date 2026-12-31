@@ -58,7 +58,7 @@ func voice() -> void:
 	await visit("garage")
 	check(Sound.spoken == main.screen.bubble.text and Sound._speaker.stream != null, "안내자 말풍선을 소리로도 말한다: %s" % Sound.spoken)
 	await enter("tire")
-	await until(func() -> bool: return not main.screen._busy, 6.0)
+	await play_steps("new")
 	check(Sound.spoken == "똑같은 타이어를 찾아요!", "미션을 시작하면 말로 알려 준다")
 	var m: Node2D = main.screen
 	for c: Control in m.choices:
@@ -66,7 +66,7 @@ func voice() -> void:
 			tap(center(c))
 			break
 	await wait(0.3)
-	check(Sound.spoken == "이 타이어를 찾아 줘요!" and m.guide.mood() == "wow" and m.guide._sprite.texture == m.guide._moods, "틀리면 안내자가 놀란 얼굴로 다시 말한다")
+	check(Sound.spoken == "이 타이어를 찾아 줘요!" and m.guide.mood() == "wow" and m.guide.face.now["round"] > 0.5, "틀리면 안내자가 놀란 얼굴로 다시 말한다")
 	await shot("wow")
 	await wait(1.0)
 	Sound._speaker.stop()
@@ -109,19 +109,21 @@ func faces() -> void:
 	await wait(0.2)
 	check(v.car.mood() == "happy" and v.car._lift > 0.0, "누르면 기뻐서 폴짝 뛴다")
 	await wait(Idle.SLEEP_AFTER + 0.5)
-	check(v.car.mood() == "sleepy" and v.guide.mood() == "sleepy" and v.car._sprite.frame == 1 and v.car._sheet == "mood", "가만히 두면 졸린 얼굴로 존다")
+	check(v.car.mood() == "sleepy" and v.guide.mood() == "sleepy" and v.car.face.now.lid > 0.6, "가만히 두면 졸린 얼굴로 존다")
 	await shot("sleepy")
 	tap(Vector2(960, 330))
 	await wait(0.2)
 	check(v.car.mood() == "wow" and v.guide.mood() == "wow", "다시 누르면 깜짝 깬다")
 	await shot("awake")
 	await wait(1.2)
-	check(v.car.mood() == "" and v.car._sheet == "big", "다시 보통 얼굴로 돌아온다")
+	check(v.car.mood() == "" and v.car.face.now.lid < 0.2, "다시 보통 얼굴로 돌아온다")
 	var complete: Array[String] = []
 	for c in v.Cars.CARS:                # 자동차마다 표정 그림이 있다
 		v.car.wear(GameState.look().merged({"car": c.id}, true))
-		v.car._show_sheet("mood")
-		if v.car._sprite.texture != null and v.car._sprite.texture.get_width() == 1280:
+		v.car._show_sheet("big")
+		v.car.surprise()
+		await wait(0.5)
+		if v.car.face.now.open > 0.8 and v.car.face.sent("eyes_x") != null and v.car.face.sent("lips").z > 0.8:
 			complete.append(c.id)
 	v.car.wear({})
 	check(complete.size() == v.Cars.CARS.size(), "자동차 %d종 모두 표정이 있다" % complete.size())

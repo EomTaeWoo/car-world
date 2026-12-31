@@ -3,6 +3,8 @@ extends "res://scripts/race_track.gd"
 ## 순위와 시간 제한이 없다. 쉬면 친구들도 기다려 준다.
 
 const Cars := preload("res://data/car_data.gd")
+const SIGNAL := preload("res://assets/sprites/signal.webp")
+const SignalRun := preload("res://scripts/mission_signal.gd")
 const BAR := Rect2(640, 190, 860, 46)
 
 var started := false
@@ -13,6 +15,8 @@ var _time := 0.0
 var _idle := 0.0
 var _count := ""                         # 출발 전 3, 2, 1
 var _paper := Node2D.new()
+var _pole := Sprite2D.new()              # 출발 신호등: 셋, 둘에 빨강, 하나에 노랑, 출발에 초록
+var light := "red"
 
 
 func _build() -> void:
@@ -21,6 +25,11 @@ func _build() -> void:
 	for spot: Array in [["friend_fire", 0, 40.0], ["friend_police", 2, -30.0]]:
 		add_friend(spot[0], spot[1])
 		_friend_at.append(spot[2])
+	_pole.texture = SIGNAL
+	_pole.offset = Vector2(0, -327)
+	_pole.scale = Vector2(0.62, 0.62)
+	_pole.draw.connect(func() -> void: SignalRun.draw_lamp(_pole, light, _time))
+	add_child(_pole)
 	_paper.z_index = 8
 	_paper.draw.connect(_draw_paper)
 	add_child(_paper)
@@ -32,11 +41,13 @@ func _start() -> void:
 	await wait(0.9)
 	for n: String in ["3", "2", "1"]:
 		_count = n
+		light = "yellow" if n == "1" else "red"
 		car.crouch({"3": 0.4, "2": 0.7, "1": 1.0}[n])      # 셀수록 더 웅크린다
 		Sound.speak({"3": "셋", "2": "둘", "1": "하나"}[n])
 		Sound.play("beep")
 		await wait(0.65)
 	_count = "출발!"
+	light = "green"
 	Sound.speak(_count)
 	Sound.layer("launch")
 	car.launch()
@@ -75,7 +86,7 @@ func _process(delta: float) -> void:
 			slow_motion()
 		if not finished and place >= finish:
 			_cross()
-	for i in friends.size():
+	for i in friends.size() if podium == null else 0:      # 시상대에 오르면 트랙을 따라가지 않는다
 		if started:
 			# 곁에서 앞서거니 뒤서거니. 내가 멈추면 조금 앞에서 기다린다
 			var goal := place + 70.0 + sin(_time * (0.8 + i * 0.35) + i * 2.5) * 210.0
@@ -86,6 +97,10 @@ func _process(delta: float) -> void:
 			friends[i].moving = step > 0.5 * delta * 60.0
 		friends[i].position.x = screen_x(_friend_at[i])
 	scroll()
+	_pole.position = Vector2(screen_x(560.0), 660)
+	_pole.visible = place < 2400.0
+	if _pole.visible:
+		_pole.queue_redraw()
 	_paper.queue_redraw()
 
 

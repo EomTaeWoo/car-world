@@ -55,19 +55,16 @@ func intro() -> void:
 
 func tire() -> void:
 	await enter("tire")
-	for i in Data.TIRE_CHOICES.size():
-		await until(func() -> bool: return main.screen.choices.size() == Data.TIRE_CHOICES[i] and not main.screen._busy, 8.0)
-		var m: Node2D = main.screen
-		if i == Data.TIRE_CHOICES.size() - 1:
-			await shot("tire")
-		for b: Button in m.choices.duplicate():
-			if b.get_meta("shape") != m.target:
-				tap(center(b))
-				await wait(0.5)
-		check(m.round_index == i and m.choices.size() == Data.TIRE_CHOICES[i] and GameState.coins == 0, "타이어 %d: 틀려도 그대로 다시 고른다" % (i + 1))
-		for b: Button in m.choices.duplicate():
-			if b.get_meta("shape") == m.target:
-				tap(center(b))
+	await play_steps("new")
+	var m: Node2D = main.screen
+	check(m.choices.size() == Data.TIRE_CHOICES, "타이어: 새 타이어를 %d개 가운데에서 고른다" % Data.TIRE_CHOICES)
+	await shot("tire")
+	for b: Button in m.choices.duplicate():
+		if b.get_meta("shape") != m.target:
+			tap(center(b))
+			await wait(0.5)
+	check(m.now().id == "new" and m.choices.size() == Data.TIRE_CHOICES and GameState.coins == 0, "타이어: 틀려도 그대로 다시 고른다")
+	await play_steps()
 	await reward("tire", Data.FIRST_COINS, Data.FIRST_STICKERS)
 
 	await enter("tire")
@@ -79,49 +76,37 @@ func tire() -> void:
 
 func fuel() -> void:
 	await enter("fuel")
-	for i in Data.FUEL_CARS:
-		await until(func() -> bool: return main.screen._ready_to_fill, 6.0)
-		var m: Node2D = main.screen
-		touch(center(m.button), true)
-		await wait(0.8)
-		if i == 0:
-			await shot("fuel")
-		touch(center(m.button), false)
-		await wait(0.1)
-		var before: float = m.level
-		await wait(0.8)
-		check(before > 0.2 and before < Data.FUEL_GREEN and m.level == before and m.bubble.visible, "기름 %d: 일찍 떼도 줄지 않고 다시 안내한다" % (i + 1))
-		if i == 0:
-			touch(center(m.button), true)      # 끝까지 누르고 있기
-			await until(func() -> bool: return m.level >= 1.0, Data.FUEL_TIME + 0.3)
-			touch(center(m.button), false)
-		else:
-			for k in 12:                       # 톡톡 누르기만 해도 찬다
-				tap(center(m.button))
-				await wait(0.05)
-		check(m.level == 1.0, "기름 %d: 가득 찬다" % (i + 1))
+	await play_steps("fill")
+	var m: Node2D = main.screen
+	var at: Vector2 = m.get_global_transform_with_canvas() * m.spot()
+	touch(at, true)
+	await wait(0.8)
+	await shot("fuel")
+	touch(at, false)
+	await wait(0.1)
+	var before: float = m.level
+	await wait(0.8)
+	check(before > 0.2 and before < 1.0 and m.level == before and m.bubble.visible, "기름: 일찍 떼도 줄지 않고 다시 안내한다")
+	for k in 12:                             # 톡톡 누르기만 해도 찬다
+		tap(at)
+		await wait(0.05)
+	check(m.level == 1.0, "기름: 가득 찬다")
+	await play_steps()
 	await reward("fuel", Data.FIRST_COINS * 2, Data.FIRST_STICKERS * 2)
 	check(not GameState.is_unlocked("racing"), "미션 두 개로는 레이싱마을이 열리지 않는다")
 
 
 func wash() -> void:
 	await enter("wash")
-	await until(func() -> bool: return main.screen._ready_to_wash, 5.0)
+	await play_steps("brush")
 	var m: Node2D = main.screen
-	var to: Transform2D = m.get_global_transform_with_canvas()
-	touch(to * (m.STOP + m.DIRT[0]), true)
-	for i in m.DIRT.size():
-		for k in 14:
-			drag(to * (m.STOP + m.DIRT[i] + Vector2(70 if k % 2 else -70, 0)))
-			await get_tree().process_frame
-		if i == 3:
-			touch(to * (m.STOP + m.DIRT[i]), false)
-			await wait(0.4)
-			check(not m.done and m.dirt.max() == 1.0 and m.dirt[0] == 0.0, "세차: 손을 떼도 지운 자리는 그대로다")
-			await shot("wash")
-			touch(to * (m.STOP + m.DIRT[i]), true)
-	touch(to * m.STOP, false)
-	check(m.rinsing, "세차: 다 문지르면 물로 헹군다")
+	await rub(m, 4)
+	await wait(0.4)
+	check(not m.done and m.dirt.max() == 1.0 and m.dirt[0] == 0.0, "세차: 손을 떼도 지운 자리는 그대로다")
+	await shot("wash")
+	await rub(m)
+	check(m.now().id == "rinse", "세차: 다 문지르면 물로 헹굴 차례다")
+	await play_steps()
 	await until(func() -> bool: return m.done, 5.0)
 	await wait(1.0)
 	await shot("reward")
@@ -148,11 +133,7 @@ func opened() -> void:
 	await until(func() -> bool: return main.in_village(), 6.0)
 	await wait(1.6)
 	await enter("fuel")
-	for i in Data.FUEL_CARS:
-		await until(func() -> bool: return main.screen._ready_to_fill, 6.0)
-		for k in 14:
-			tap(center(main.screen.button))
-			await wait(0.03)
+	await play_steps()
 	await reward("fuel", Data.FIRST_COINS * 3 + Data.AGAIN_COINS, 3)
 
 
@@ -161,22 +142,25 @@ func keyboard() -> void:
 	key(KEY_ENTER, true)
 	key(KEY_ENTER, false)
 	await until(func() -> bool: return main.place == "mission" and not main.switching, 3.0)
-	await until(func() -> bool: return main.screen._ready_to_fill, 6.0)
 	var m: Node2D = main.screen
+	for id in ["key", "open", "nozzle"]:
+		await until(func() -> bool: return not m.busy and m.now().id == id, 6.0)
+		press(KEY_SPACE)
+	await until(func() -> bool: return not m.busy and m.now().id == "fill", 6.0)
 	key(KEY_SPACE, true)
 	await until(func() -> bool: return m.level >= 1.0, Data.FUEL_TIME + 0.5)
 	key(KEY_SPACE, false)
-	check(m.level == 1.0, "키보드: Space를 누르고 있으면 기름이 찬다")
+	check(m.level == 1.0, "키보드: Space로 순서대로 하고, 누르고 있으면 기름이 찬다")
 	key(KEY_ESCAPE, true)
 	key(KEY_ESCAPE, false)
 	await until(func() -> bool: return main.in_village() and not main.switching, 3.0)
 	await enter("wash")
-	await until(func() -> bool: return main.screen._ready_to_wash, 5.0)
+	await play_steps("brush")
 	m = main.screen
 	for i in m.DIRT.size():
-		key(KEY_SPACE, true)
-		key(KEY_SPACE, false)
-	check(m.rinsing, "키보드: Space로 때를 하나씩 닦는다")
+		press(KEY_SPACE)
+	check(m.now().id == "rinse", "키보드: Space로 때를 하나씩 닦는다")
+	await play_steps()
 	await reward("wash", Data.FIRST_COINS * 3 + Data.AGAIN_COINS * 2, 3)
 
 

@@ -24,19 +24,10 @@ static func find(id: String) -> Dictionary:
 	return {}
 
 
-## 둘레가 비어 있는 그림에서 보일 부분. 등장인물은 두 칸 그림의 오른쪽(웃는 얼굴)
-const CUTS := {
-	"friend_bus": Rect2(735, 85, 482, 471), "friend_fire": Rect2(740, 123, 484, 430), "friend_police": Rect2(741, 165, 441, 388),
-	"friend_baby": Rect2(813, 237, 294, 284),
-}
-
-
 static func picture(card: Dictionary) -> Texture2D:
 	return load("res://assets/sprites/" + card.picture) if "." in card.picture else face(card.picture)
 
 
+## 친구의 웃는 얼굴 그림(tools/art/bake_faces.gd가 게임의 자동차로 찍는다)
 static func face(who: String) -> Texture2D:
-	var cut := AtlasTexture.new()
-	cut.atlas = load("res://assets/sprites/%s.webp" % who)
-	cut.region = CUTS[who]
-	return cut
+	return load("res://assets/sprites/face_%s.webp" % who.trim_prefix("friend_"))

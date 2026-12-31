@@ -35,6 +35,9 @@ var spoken := ""                         # 마지막으로 말한 문장
 var unspoken: Array[String] = []         # 녹음이 없는 문장(테스트가 본다)
 
 var _streams := {}
+var _whose := {}                         # 문장 → 말하는 자동차
+var _saying := ""                        # 지금 말하는 자동차
+var _crowd_who: Array[String] = ["", "", ""]
 var _unmade: Array[String] = []          # 켠 뒤 한 프레임에 하나씩 만들 효과음. 시작이 늦어지지 않는다
 var _car_streams := {}                   # "truck_horn" → 소리. 한 번 부른 것은 갖고 있는다
 var _car_voices: Array[AudioStreamPlayer] = []
@@ -66,6 +69,7 @@ func _ready() -> void:
 		else:
 			_streams[id] = _synth(Data.SFX[id])
 	for line: Dictionary in LINES.data:
+		_whose[line.id] = line.who
 		if line.get("chat", false):
 			_chats[line.who] = _chats.get(line.who, []) + [line.id]
 		else:
@@ -212,6 +216,7 @@ func speak(words: String) -> void:
 		unspoken.append(words)
 		return
 	spoken = words
+	_saying = _whose.get(id, "")
 	if muted or not voice_on:
 		return
 	_speaker.stop()
@@ -236,9 +241,20 @@ func chat(who: String) -> bool:
 		return false
 	var turn: int = _chat_turn.get(who, 0)
 	_chat_turn[who] = turn + 1
+	_saying = who
 	_speaker.stream = load("res://assets/voice/%s.ogg" % _chats[who][turn % _chats[who].size()])
 	_speaker.play()
 	return true
+
+
+## 지금 이 자동차가 말하고 있는가(me, guide, bus, fire, police, baby). 입을 움직일 때 본다
+func talks(who: String) -> bool:
+	if _speaker.playing and _saying == who:
+		return true
+	for i in _crowd.size():
+		if _crowd[i].playing and _crowd_who[i] == who:
+			return true
+	return false
 
 
 ## 화면이 바뀌면 하던 말을 멈추고 잊는다
@@ -256,6 +272,7 @@ func crowd(lines: Array) -> void:
 	for i in mini(lines.size(), _crowd.size()):
 		_crowd[i].stream = load("res://assets/voice/%s.ogg" % _lines[lines[i]])
 		_crowd[i].play()
+		_crowd_who[i] = _whose.get(_lines[lines[i]], "")
 
 
 func _quiet_crowd() -> void:

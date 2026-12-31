@@ -14,9 +14,12 @@ const FONT := preload("res://assets/fonts/Pretendard-SemiBold.otf")
 const TRACK := preload("res://assets/sprites/track.webp")
 const Scenery := preload("res://scripts/scenery.gd")
 const HILLS := preload("res://assets/sprites/track_hills.webp")
+const DOT := preload("res://assets/sprites/dot.svg")
 const SCREEN := Rect2(400, 165, 1120, 630)
 const PERIOD := 2400.0
 const FADE := 0.35
+const CURTAIN := 1.5                     # 시작할 때 커튼이 열리는 시간(초)
+const FOLDS := 7
 const LIGHTS: Array[Color] = [Color("ff7fa6"), Color("5cb8ff"), Color("ffd93d"), Color("7ed957")]
 const CAST: Array[String] = ["friend_bus", "friend_fire", "friend_police"]
 
@@ -34,6 +37,8 @@ var _actors: Array[Node2D] = []
 var _homes: Array[Vector2] = []
 var _front := Node2D.new()               # 조명, 음표, 글자, 어두워짐
 var _crowd := Sprite2D.new()
+var curtain := 0.0                       # 커튼이 열린 정도(0 닫힘, 1 열림)
+var _drape := Node2D.new()
 
 
 func _ready() -> void:
@@ -50,6 +55,8 @@ func _ready() -> void:
 	_front.draw.connect(_draw_front)
 	_front.z_index = 16
 	_stage.add_child(_front)
+	_drape.draw.connect(_draw_curtain)
+	add_child(_drape)
 	_crowd.texture = preload("res://assets/sprites/audience.webp")
 	_crowd.position = Vector2(960, 930)
 	add_child(_crowd)
@@ -58,6 +65,9 @@ func _ready() -> void:
 	skip.pressed.connect(finish)
 	add_child(skip)
 	skip.grab_focus()
+	Sound.layer("curtain")
+	Sound.speak("영화가 시작돼요!")
+	create_tween().tween_property(self, "curtain", 1.0, CURTAIN).set_delay(0.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	_next()
 
 
@@ -178,6 +188,7 @@ func _process(delta: float) -> void:
 				Burst.fire(_set, Vector2(400 + (_fired * 733) % 1200, 330), 22, 700.0)
 				_fired += 1
 	_front.queue_redraw()
+	_drape.queue_redraw()
 
 
 func _draw_frame(on: Node2D) -> void:
@@ -193,6 +204,32 @@ func _draw_frame(on: Node2D) -> void:
 		var x := SCREEN.position.x + SCREEN.size.x * i / 14.0
 		for y: float in [SCREEN.position.y - 28.0, SCREEN.end.y + 28.0]:
 			on.draw_circle(Vector2(x, y), 9.0, Color("ffe9a0"), true, -1.0, true)
+
+
+## 붉은 커튼: 가운데에서 양옆으로 열리고, 열린 뒤에는 옆에 모여 하늘거린다
+func _draw_curtain() -> void:
+	var half := SCREEN.size.x / 2.0
+	var wide := lerpf(half + 6.0, 92.0, curtain)
+	var fold := wide / FOLDS
+	var points := PackedVector2Array()
+	var colors := PackedColorArray()
+	var order := PackedInt32Array()
+	for side: float in [-1.0, 1.0]:
+		var edge := SCREEN.get_center().x + side * (half + 14.0)
+		for i in FOLDS:
+			for k in 2:                  # 주름 하나는 밝은 면과 어두운 면
+				var first := points.size()
+				for c: Vector2 in [Vector2(k, 0), Vector2(k + 1, 0), Vector2(k + 1, 1), Vector2(k, 1)]:
+					var x := (i + c.x * 0.5) * fold
+					var sway := sin(_time * 1.6 + (i + c.x * 0.5) * 0.8) * 5.0 * c.y * float(i + c.x * 0.5) / FOLDS
+					points.append(Vector2(edge - side * (x + sway), SCREEN.position.y - 14.0 + c.y * (SCREEN.size.y + 28.0)))
+					colors.append(Color("f0554a") if int(c.x) == 1 else Color("b52a2e"))
+				order.append_array([first, first + 1, first + 2, first, first + 2, first + 3])
+	RenderingServer.canvas_item_add_triangle_array(_drape.get_canvas_item(), order, points, colors)
+	for i in 14:                         # 위에 늘어진 장식
+		var x := SCREEN.position.x - 14.0 + (i + 0.5) * (SCREEN.size.x + 28.0) / 14.0
+		_drape.draw_texture_rect(DOT, Rect2(x - 43.0, SCREEN.position.y - 53.0, 86, 86), false, Color("c93234") if i % 2 else Color("e0463f"))
+	_drape.draw_rect(Rect2(SCREEN.position - Vector2(16, 60), Vector2(SCREEN.size.x + 32.0, 50.0)), Color("ffc93d"))
 
 
 func _draw_front() -> void:

@@ -72,7 +72,7 @@ func pictures() -> void:
 	var missing: Array[String] = []
 	var dull: Array[String] = []
 	for kind: String in ["car", "truck", "bus", "police", "fire", "sports", "camper"]:
-		for sheet in ["big", "map", "mood", "dir"]:
+		for sheet in ["big", "map", "dir"]:
 			for part in ["", "_mask"]:
 				if not ResourceLoader.exists("res://assets/sprites/%s_%s%s.webp" % [kind, sheet, part]):
 					missing.append("%s_%s%s" % [kind, sheet, part])
@@ -103,7 +103,18 @@ func pictures() -> void:
 				for x in range(i * wide, (i + 1) * wide, 5):
 					if not used.has_point(Vector2i(x, y)) and im.get_pixel(x, y).a > 0.05 and not cut.has(name):
 						cut.append(name)
-	check(cut.is_empty() and Scenery.TRIMS.data.size() >= 30, "비어 있는 둘레만 잘라 그리고 그림은 잘리지 않는다 %s" % str(cut))
+	for name: String in Car.Face.TRIMS.data:
+		var im: Image = load("res://assets/sprites/%s.webp" % name).get_image()
+		if im.is_compressed():
+			im.decompress()
+		var cells: Vector2 = Car.CELLS[name.get_slice("_", name.get_slice_count("_") - 1)] if not name.begins_with("friend_") and not name.begins_with("guide_") else Vector2(3 if name.ends_with("_big") else 4, 2)
+		var seen: Array = Car.Face.TRIMS.data[name]
+		for y in range(0, im.get_height(), 7):
+			for x in range(0, im.get_width(), 7):
+				var at := (Vector2(x, y) * cells / Vector2(im.get_size())).posmod(1.0)
+				if im.get_pixel(x, y).a > 0.05 and (at.x < seen[0] or at.y < seen[1] or at.x > seen[2] or at.y > seen[3]) and not cut.has(name):
+					cut.append(name)
+	check(cut.is_empty() and Car.Face.TRIMS.data.size() == 32 and Scenery.TRIMS.data.size() >= 30, "비어 있는 둘레만 잘라 그리고 그림은 잘리지 않는다 %s" % str(cut))
 	check(missing.is_empty(), "자동차 7종의 방향·표정 그림이 모두 있다 %s" % str(missing))
 	check(dull.is_empty(), "차체마다 플라스틱의 흰 광택이 있다 %s" % str(dull))
 
