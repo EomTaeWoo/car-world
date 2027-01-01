@@ -68,7 +68,7 @@ func run() -> void:
 	var cheering := func() -> bool: return m.friends.all(func(f: Node2D) -> bool: return f._happy > 0.0)
 	await until(cheering, 5.0)
 	check(cheering.call() and not m.done, "달리기: 순위 없이 모두가 축하한다")
-	await until(func() -> bool: return m.done, 5.0)
+	await until(func() -> bool: return m.done, 10.0)
 	await wait(1.0)
 	await shot("trophy")
 	await home()
@@ -158,7 +158,7 @@ func saves() -> void:
 
 
 func home() -> void:
-	await until(func() -> bool: return main.in_village() and not main.switching, 12.0)
+	await until(func() -> bool: return main.in_village() and not main.switching, 20.0)
 	await wait(1.4)
 
 

@@ -76,6 +76,9 @@ func go_back() -> void:
 	if in_village() and is_instance_valid(screen.get("album")):      # 레이싱 스티커 도감만 닫는다
 		screen.album.close()
 		return
+	if in_village() and is_instance_valid(screen.get("ranks")):      # 시간 랭킹만 닫는다
+		screen.ranks.close()
+		return
 	match place:
 		"mission", "street":
 			go_village(village_id)

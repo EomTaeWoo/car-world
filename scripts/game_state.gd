@@ -12,6 +12,7 @@ const Snacks := preload("res://data/snack_data.gd")
 const Streets := preload("res://data/street_data.gd")
 const Yards := preload("res://data/yard_data.gd")
 const Races := preload("res://data/race_data.gd")
+const Rush := preload("res://data/rush_data.gd")
 const Cards := preload("res://data/card_data.gd")
 const SaveStore := preload("res://scripts/save_store.gd")
 
@@ -33,6 +34,7 @@ var intro_done := false                  # 시작 의식을 마쳤는지
 var cleared: Array[String] = []          # 깬 미션("garage/tire" 꼴)
 var race: String = Missions.RACES[0].id  # 마지막에 고른 레이싱: run(무지개), cup(씽씽)
 var race_stickers := {}                  # 레이싱마을에서 모은 스티커 id → 받은 횟수
+var run_times: Array[Dictionary] = []    # 무지개 레이싱을 시간 안에 달린 기록 {"time": 초, "look": 그때의 자동차}. 빠른 차례로 Rush.TOP개까지
 var trophies: Array[String] = []         # 모은 트로피
 var to_celebrate := ""                   # 새로 열렸는데 월드맵에서 아직 축하하지 않은 마을
 
@@ -207,6 +209,22 @@ func choose_race(id: String) -> void:
 	if id != race and Missions.RACES.any(func(r: Dictionary) -> bool: return r.id == id):
 		race = id
 		_commit()
+
+
+## 무지개 레이싱을 달린 시간(초)을 적는다. 시간 안에 들어왔고 랭킹에 들면 등수(1부터), 아니면 0
+func add_run_time(seconds: float) -> int:
+	if seconds > Rush.LIMIT:
+		return 0
+	var one := {"time": snappedf(seconds, 0.1), "look": look().duplicate()}
+	run_times.append(one)
+	run_times.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.time < b.time)
+	run_times = run_times.slice(0, Rush.TOP)
+	_commit()
+	var rows := Rush.ranking(run_times)
+	for i in rows.size():
+		if rows[i].who == "me" and rows[i].time == one.time:
+			return i + 1
+	return 0
 
 
 ## 이번에 받을 레이싱 스티커: 없는 것부터 차례로, 다 모았으면 가장 적게 받은 것
@@ -404,11 +422,32 @@ func load_game() -> void:
 		for s in Races.STICKERS:
 			if _count(won.get(s.id)) > 0:
 				race_stickers[s.id] = _count(won[s.id])
+	_load_times(data.get("run_times"))
 	_load_street(data)
 	var fresh: Variant = data.get("to_celebrate")
 	to_celebrate = fresh if fresh is String and is_unlocked(fresh) else ""
 	_earn_cards()                        # 카드가 없던 때의 저장: 이미 한 만큼은 조용히 받아 둔다
 	changed.emit()
+
+
+func _load_times(saved: Variant) -> void:
+	run_times = []
+	if not saved is Array:
+		return
+	for one: Variant in saved:
+		if not one is Dictionary or not one.get("time") is float or one.time <= 0.0 or one.time > Rush.LIMIT:
+			continue
+		var seen := Cars.PLAIN.merged({"car": Cars.FIRST_CAR})
+		var saved_look: Variant = one.get("look")
+		if saved_look is Dictionary:
+			if saved_look.get("car") is String and not Cars.find(saved_look.car).is_empty():
+				seen.car = saved_look.car
+			for kind: String in Cars.PLAIN:
+				if saved_look.get(kind) is String and not Cars.item(kind, saved_look[kind]).is_empty():
+					seen[kind] = saved_look[kind]
+		run_times.append({"time": one.time, "look": seen})
+	run_times.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.time < b.time)
+	run_times = run_times.slice(0, Rush.TOP)
 
 
 func _load_street(data: Dictionary) -> void:
@@ -478,7 +517,7 @@ func _commit() -> void:
 	var fresh := _earn_cards()
 	SaveStore.write(JSON.stringify({
 		"version": 1, "coins": coins, "stickers": stickers, "unlocked": unlocked, "car_color": car_color,
-		"intro_done": intro_done, "cleared": cleared, "trophies": trophies, "race": race, "race_stickers": race_stickers, "garage": garage, "car": car, "items": items, "snacks": snacks, "finale_seen": finale_seen,
+		"intro_done": intro_done, "cleared": cleared, "trophies": trophies, "race": race, "race_stickers": race_stickers, "run_times": run_times, "garage": garage, "car": car, "items": items, "snacks": snacks, "finale_seen": finale_seen,
 		"tally": tally, "chores_done": chores_done, "stories": stories, "decor": decor, "yard": yard, "cards": cards, "cards_new": cards_new,
 		"to_celebrate": to_celebrate}))
 	changed.emit()

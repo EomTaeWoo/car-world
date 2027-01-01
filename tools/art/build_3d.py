@@ -2380,7 +2380,13 @@ def rush_things():
             part(g.box, (.62 * math.sin(math.radians(a)), -.55, 1.9 + .62 * math.cos(math.radians(a))), (.3, .06, 1.0), RAINBOW[(i * 2 + i // 3) % 6], r=.05, rot=(0, a, 0))
         part(g.blob, (0, -.62, 1.9), (.13, .1, .13), "FFD93D", bump=0)
 
-    return (tree, tree2, lolly, bush, flowers, rocks, tire_wall, boulder, balloons, stand, star, tent, mill)
+    def bolt(g, part):                                   # 스피드 아이템: 파란 동그라미 안의 노란 번개
+        part(g.cyl, (0, .12, 1.4), 1.02, .2, "FFFFFF", rot=(90, 0, 0), r=.08)
+        part(g.cyl, (0, .02, 1.4), .86, .2, "2F9BFF", rot=(90, 0, 0), r=.06, glow=.15, rough=.2, bump=0)
+        pts = [(.22, .98), (-.52, -.08), (-.08, -.08), (-.3, -.98), (.52, .16), (.08, .16)]
+        part(g.flat, pts, (0, -.22, 1.4), .16, "FFD42B", (90, 0, 0), curved=False, bevel=.05, glow=.2, rough=.2, bump=0)
+
+    return (tree, tree2, lolly, bush, flowers, rocks, tire_wall, boulder, balloons, stand, star, tent, mill, bolt)
 
 
 def do_rush(only=""):
@@ -2401,7 +2407,7 @@ def do_rush(only=""):
             im.paste((0, 0, 0, 0), (0, 0, c, 4))         # 윤곽선이 아래에서 위로 돌아 나온 자국을 지운다
             under = Image.new("RGBA", (c, c))
             box = im.getbbox()
-            if build.__name__ != "star":                 # 땅에 옅은 그림자
+            if build.__name__ not in ("star", "bolt"):                 # 땅에 옅은 그림자
                 shade = Image.new("L", (c, c))
                 ImageDraw.Draw(shade).ellipse((box[0] + 6, RUSH_LIFT - 22, box[2] - 6, RUSH_LIFT + 16), fill=80)
                 under = Image.merge("RGBA", [Image.new("L", (c, c), v) for v in (30, 60, 40)] + [shade.filter(ImageFilter.GaussianBlur(4))])

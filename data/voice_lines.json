@@ -239,5 +239,12 @@
 	{"id": "race27", "who": "me", "mood": "wow", "text": "우와, 앞질렀다!"},
 	{"id": "race28", "who": "guide", "mood": "praise", "text": "제일 먼저 들어왔어요!"},
 	{"id": "race29", "who": "guide", "mood": "praise", "text": "끝까지 잘 달렸어요!"},
-	{"id": "race30", "who": "guide", "mood": "guide", "text": "많이 누르면 더 빨라요!"}
+	{"id": "race30", "who": "guide", "mood": "guide", "text": "많이 누르면 더 빨라요!"},
+	{"id": "race24", "who": "guide", "mood": "guide", "text": "시간 안에 달려 봐요!"},
+	{"id": "race31", "who": "guide", "mood": "guide", "text": "번개를 먹으면 빨라져요!"},
+	{"id": "race32", "who": "me", "mood": "wow", "text": "번개처럼 빨라!"},
+	{"id": "race33", "who": "guide", "mood": "praise", "text": "시간 안에 들어왔어요!"},
+	{"id": "race34", "who": "guide", "mood": "calm", "text": "괜찮아요, 끝까지 달려요!"},
+	{"id": "race35", "who": "guide", "mood": "wow", "text": "새 기록이에요!"},
+	{"id": "race36", "who": "guide", "mood": "guide", "text": "누가 가장 빠를까요?"}
 ]

@@ -14,6 +14,7 @@ const PictureBubble := preload("res://scripts/picture_bubble.gd")
 const PictureButton := preload("res://scripts/picture_button.gd")
 const TrophyShelf := preload("res://scripts/trophy_shelf.gd")
 const RaceAlbum := preload("res://scripts/race_album.gd")
+const RankBoard := preload("res://scripts/rank_board.gd")
 const Streets := preload("res://data/street_data.gd")
 const Strollers := preload("res://scripts/strollers.gd")
 const Scenery := preload("res://scripts/scenery.gd")
@@ -36,6 +37,8 @@ var shelf_button: PictureButton           # 트로피를 주는 마을에만 있
 var shelf: TrophyShelf
 var album_button: PictureButton            # 레이싱 스티커 도감. 레이싱마을에만 있다
 var album: RaceAlbum
+var rank_button: PictureButton            # 무지개 레이싱의 시간 랭킹. 레이싱마을에만 있다
+var ranks: RankBoard
 var friends: Strollers
 var street_button: PictureButton
 var cards := {}                          # 미션 id → PictureButton
@@ -101,6 +104,11 @@ func _ready() -> void:
 		album_button.fill = Color("fff3c4")
 		album_button.pressed.connect(_open_album)
 		add_child(album_button)
+		rank_button = PictureButton.new(preload("res://assets/sprites/icon_clock.svg"), Vector2(1700, 570), Vector2(170, 170))
+		rank_button.margin = 16.0
+		rank_button.fill = Color("dff1ff")
+		rank_button.pressed.connect(_open_ranks)
+		add_child(rank_button)
 	var arrive := car.drive_to(stand.x, 1.2, stand.y)
 	arrive.tween_callback(func() -> void:
 		Sound.play("arrive")
@@ -132,6 +140,12 @@ func _open_album() -> void:
 	if not is_instance_valid(album):
 		album = RaceAlbum.new()
 		add_child(album)
+
+
+func _open_ranks() -> void:
+	if not is_instance_valid(ranks):
+		ranks = RankBoard.new()
+		add_child(ranks)
 
 
 ## 안내자가 다음에 할 일 하나를 그림으로 알려 준다

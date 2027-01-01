@@ -20,6 +20,7 @@ func _ready() -> void:
 	await reward()
 	await album(1)
 	await bumpy()
+	await ranks()
 	await collect()
 	await saves()
 	finish_test()
@@ -28,7 +29,10 @@ func _ready() -> void:
 ## 수치만 봐도 알 수 있는 것
 func numbers() -> void:
 	var seconds := Rush.LENGTH / Rush.SPEED + Rush.SPEED / Rush.SPEED_UP
-	check(seconds > 38.0 and seconds < 50.0, "한 판 길이: 약 %.0f초(출발과 축하를 더해 1분 안)" % seconds)
+	check(seconds > Rush.LIMIT and seconds < Rush.LIMIT + 8.0, "번개 없이는 약 %.0f초로 제한 시간 %d초보다 조금 늦다" % [seconds, Rush.LIMIT])
+	var saved := (1.0 - Rush.SPEED / Rush.BOOST_SPEED) * Rush.BOOST_TIME * Rush.BOOST_SPEED / Rush.SPEED
+	check(Rush.BOLTS.size() == 9 and saved * 3.0 > seconds - Rush.LIMIT, "번개 %d개, 하나에 약 %.1f초 빨라진다. 셋이면 시간 안에 들어온다" % [Rush.BOLTS.size(), saved])
+	check(Rush.BOLTS.all(func(b: Array) -> bool: return b[1] != 0 and absi(b[1] - Rush.ROWS[b[0]][0]) <= 1 and absi(b[1] - Rush.ROWS[b[0] + 1][0]) <= 1) and Rush.BOLTS[0][1] == Rush.ROWS[0][0], "번개는 앞뒤 별 줄에서 한 칸 안이고, 첫 번개는 별 줄 바로 뒤에 있다")
 	var easy := true
 	var before := 0
 	for row: Array in Rush.ROWS:
@@ -37,7 +41,7 @@ func numbers() -> void:
 	check(easy and Rush.ROWS[0][1].is_empty() and Rush.ROWS[1][1].is_empty(), "별 줄이 있는 차선은 막히지 않고, 다음 줄은 한 칸만 옮기면 된다. 처음 두 줄에는 장애물이 없다")
 	check(Rush.ROW_GAP / Rush.RAINBOW_SPEED > 1.5 and Rush.SHIFT < 0.5, "다음 줄까지 %.1f초, 옮기는 데 %.1f초" % [Rush.ROW_GAP / Rush.SPEED, Rush.SHIFT])
 	var all := Rush.things()
-	check(all.filter(func(t: Dictionary) -> bool: return t.what == "star").size() == Rush.stars() and all[-1].at < Rush.LENGTH - 3000.0, "길 위: 별 %d개와 장애물 %d개" % [Rush.stars(), all.size() - Rush.stars()])
+	check(all.filter(func(t: Dictionary) -> bool: return t.what == "star").size() == Rush.stars() and all[-1].at < Rush.LENGTH - 3000.0, "길 위: 별 %d개와 장애물 %d개" % [Rush.stars(), all.size() - Rush.stars() - Rush.BOLTS.size()])
 	var smooth := true
 	for at in range(0, int(Rush.LENGTH) + 8000, 40):
 		smooth = smooth and absf(Rush.curve(at + 40) - Rush.curve(at)) < 20.0
@@ -54,7 +58,7 @@ func open_run() -> Node2D:
 ## 버튼, 화면의 양쪽 반, 화살표 키, 두 손가락, 더 갈 수 없는 쪽
 func controls() -> void:
 	var m := await open_run()
-	check(m.left.size.x >= 320.0 and m.button.size.x >= 320.0 and m.bubble.visible and not m.bubble.written and Sound.spoken == "별을 주워 봐요!", "큰 버튼 둘(%.0fpx)과 글자 없는 그림 안내" % m.button.size.x)
+	check(m.left.size.x >= 320.0 and m.button.size.x >= 320.0 and m.bubble.visible and not m.bubble.written and Sound.spoken == "시간 안에 달려 봐요!", "큰 버튼 둘(%.0fpx)과 글자 없는 그림 안내" % m.button.size.x)
 	check(Iso.facing(m.car.heading) == 4, "내 자동차를 뒤에서 본다")
 	await until(func() -> bool: return m._count == "3", 3.0)
 	await shot("guide")
@@ -106,20 +110,22 @@ func poke(finger: int, at: Vector2, down: bool) -> void:
 
 ## 별을 따라 실제로 눌러 끝까지 달린다
 func race() -> void:
-	var before := {"coin": Sound.counts.get("coin", 0), "bump": Sound.layered.get("bump", 0)}
+	var before := {"coin": Sound.counts.get("coin", 0), "boost": Sound.layered.get("boost", 0)}
 	var m := await open_run()
 	await until(func() -> bool: return m.started, 6.0)
 	var t := 0.0
 	var tilt := 0.0
 	var fastest := 0.0
 	var asleep := false
-	var shots := {2450.0: "stars", 6350.0: "blocks", 8000.0: "rainbow", 13000.0: "curve", 21500.0: "two", 41800.0: "waiting"}
+	var shown := {}
+	var shots := {2450.0: "stars", 6350.0: "blocks", 8000.0: "rainbow", 9900.0: "boost", 13000.0: "curve", 21500.0: "two", 41800.0: "waiting"}
 	while not m.finished:
 		await get_tree().process_frame
 		t += get_process_delta_time()
 		tilt = maxf(tilt, absf(m.car.rotation))
 		fastest = maxf(fastest, m.velocity)
 		asleep = asleep or Idle.asleep
+		shown[m._second] = true
 		var way: int = m.way_to_stars()
 		if way != 0:
 			tap(center(m.left if way < 0 else m.button))
@@ -127,11 +133,13 @@ func race() -> void:
 			if m.place >= at:
 				await shot(shots[at])
 				shots.erase(at)
-	check(t > 35.0 and t < 50.0, "%.0f초에 완주한다" % t)
-	check(m.got == {"star": Rush.stars(), "bump": 0}, "별 줄을 따라가면 별 %d개를 모두 모으고 장애물을 하나도 만나지 않는다" % m.got.star)
+	check(t < Rush.RECORDS[0].time and (shooting() or absf(m.clock - t) < 0.1), "번개를 모두 먹으면 %.1f초에 완주한다" % t)
+	check(shown.size() >= int(t) and m._second == ceili(Rush.LIMIT - m.clock) and not m._late, "위쪽 시계가 1초씩 줄어들고 결승선에서 멈춘다(%d초 남음)" % m._second)
+	check(m.got.bolt == Rush.BOLTS.size() and Sound.layered.get("boost", 0) - before.boost == Rush.BOLTS.size(), "번개 %d개를 모두 먹는다" % m.got.bolt)
+	check(m.got.star == Rush.stars() and m.got.bump == 0, "별 줄을 따라가면 별 %d개를 모두 모으고 장애물을 하나도 만나지 않는다" % m.got.star)
 	check(Sound.counts.get("coin", 0) - before.coin == Rush.stars() and m.sparks.seen.has("shine"), "별마다 소리와 반짝임")
 	check(tilt > 0.05 and tilt < 0.2, "차선을 옮길 때 몸이 %.0f도까지 기운다" % rad_to_deg(tilt))
-	check(fastest == Rush.RAINBOW_SPEED and m._bows == Rush.RAINBOWS.size(), "무지개 길에서는 조금 더 빨리 달리고, 문 %d개를 지난다" % m._bows)
+	check(fastest == Rush.BOOST_SPEED and m._bows == Rush.RAINBOWS.size(), "번개를 먹으면 %.1f배로 빨라지고, 무지개 문 %d개를 지난다" % [fastest / Rush.SPEED, m._bows])
 	check(not asleep, "저절로 달리는 동안 졸지 않는다")
 	check(m.praised.size() == 3 and m.praised.has("우와!") and m.praised.has("잘했어요!"), "구간마다 칭찬 한마디: %s" % " ".join(m.praised))
 	check(m._slot_time.all(func(at: float) -> bool: return at >= 0.0), "위쪽 별 세 개가 모두 찬다")
@@ -139,8 +147,17 @@ func race() -> void:
 	check(m.friends.all(func(f: Node2D) -> bool: return f.visible and absf(f.position.x - m.car.position.x) < 640.0 and absf(f.position.y - m.car.position.y) < 90.0), "결승선 너머에서 기다리던 친구들 사이에 멈춘다")
 	await shot("together")
 	await until(func() -> bool: return m.podium != null and Iso.facing(m.car.heading) == 1, 4.0)
-	await until(func() -> bool: return m.done, 8.0)
-	check(m.podium != null, "돌아서서 모두 함께 시상대에서 축하한다(등수 없음)")
+	await until(func() -> bool: return is_instance_valid(m.ranks), 8.0)
+	check(m.podium != null and m.party_words == "시간 안에 들어왔어요!", "돌아서서 모두 함께 시상대에서 축하한다")
+	await wait(0.8)
+	check(m.rank == 1 and m.ranks.fresh == 1 and m.ranks.rows.size() == 4 and m.ranks.rows[0].who == "me" and Sound.spoken == "새 기록이에요!", "랭킹: 가장 빨라서 1등이다")
+	await shot("ranking")
+	check(not m.done, "랭킹을 보는 동안 기다린다")
+	tap(Vector2(960, 600))
+	await until(func() -> bool: return m.done, 2.0)
+	check(m.done and m.ranks.is_queued_for_deletion(), "누르면 랭킹이 닫히고 보상으로 넘어간다")
+	GameState.load_game()
+	check(GameState.run_times.size() == 1 and absf(GameState.run_times[0].time - m.clock) < 0.06 and GameState.run_times[0].look.car == GameState.car, "기록이 저장된다: %.1f초" % GameState.run_times[0].time)
 
 
 func reward() -> void:
@@ -159,6 +176,7 @@ func bumpy() -> void:
 	var m := await open_run()
 	await until(func() -> bool: return m.started, 6.0)
 	var slowest := Rush.SPEED
+	var before_ranks := GameState.run_times.size()
 	var t := 0.0
 	var told := false
 	while not m.finished:
@@ -172,13 +190,59 @@ func bumpy() -> void:
 			await shot("bump")
 	var blocks := Rush.ROWS.filter(func(row: Array) -> bool: return 0 in row[1]).size()
 	check(m.got.bump == blocks and Sound.layered.get("bump", 0) - before == blocks, "가만히 있으면 가운데 장애물 %d개에 부딪친다" % blocks)
-	check(slowest >= Rush.SPEED * Rush.BUMP_SLOW - 5.0 and t < 60.0, "부딪쳐도 잠깐 느려질 뿐 멈추지 않고 %.0f초에 완주한다" % t)
+	check(slowest >= Rush.SPEED * Rush.BUMP_SLOW - 5.0 and t < 65.0, "부딪쳐도 잠깐 느려질 뿐 멈추지 않고 %.0f초에 완주한다" % t)
+	check(m.got.bolt == 0 and m._late and m._second == 0, "번개를 먹지 않으면 시간이 다 되지만 끝나지 않는다")
 	check(told, "두 번 잇달아 부딪치거나 오래 누르지 않으면 그림과 말로 다시 알려 준다")
-	await until(func() -> bool: return m.done, 12.0)
+	await until(func() -> bool: return is_instance_valid(m.ranks), 12.0)
+	check(m.rank == 0 and m.ranks.fresh == 0 and GameState.run_times.size() == before_ranks and m.party_words == "모두 멋지게 달렸어요!", "시간 안에 들어온 기록만 랭킹에 오른다")
+	await until(func() -> bool: return m.done, 7.0)
 	await wait(0.3)
 	check(GameState.coins == coins + Data.AGAIN_COINS, "많이 부딪쳐도 보상은 같다: 코인 %d" % Data.AGAIN_COINS)
 	await until(func() -> bool: return main.in_village() and not main.switching, 12.0)
 	await wait(1.4)
+
+
+## 번개로 달리는 동안은 부딪쳐도 느려지지 않는다. 등수 계산과 깨진 저장도 확인한다
+func ranks() -> void:
+	var m := await open_run()
+	await until(func() -> bool: return m.started, 6.0)
+	m.place = Rush.FIRST_ROW + Rush.ROW_GAP * 0.5 - 300.0
+	m.lane = 1
+	m.across = Rush.LANE
+	await until(func() -> bool: return m.got.bolt == 1, 2.0)
+	await until(func() -> bool: return m.velocity == Rush.BOOST_SPEED, 1.5)
+	m._touch({"what": "rocks", "lane": 1, "at": m.place, "row": 0, "no": 0})
+	check(m.velocity == Rush.BOOST_SPEED and m.got.bump == 1 and m._rush > 0.5, "번개로 달릴 때는 장애물이 튕겨 나가고 느려지지 않는다")
+	await until(func() -> bool: return m.velocity == Rush.SPEED or m.velocity == Rush.RAINBOW_SPEED, 5.0)
+	check(m.boost == 0.0 and m._rush == 0.0, "잠시 뒤 제 빠르기로 돌아온다")
+	main.go_village("racing")
+	await until(func() -> bool: return main.in_village() and not main.switching, 4.0)
+	await wait(1.4)
+	var kept := GameState.run_times.duplicate()
+	GameState.run_times.clear()
+	check(GameState.add_run_time(41.0) == 3 and GameState.add_run_time(36.0) == 1 and GameState.add_run_time(44.9) == 0, "등수는 친구들의 기록과 함께 매긴다")
+	check(GameState.add_run_time(45.01) == 0 and GameState.run_times.size() == 3, "제한 시간을 넘긴 기록은 남기지 않는다")
+	for t: float in [35.0, 34.0, 33.0]:
+		GameState.add_run_time(t)
+	GameState.load_game()
+	check(GameState.run_times.map(func(r: Dictionary) -> float: return r.time) == [33.0, 34.0, 35.0, 36.0, 41.0], "빠른 다섯 개만 남는다")
+	var store := preload("res://scripts/save_store.gd")
+	var data: Dictionary = JSON.parse_string(store.read())
+	data.run_times = [{"time": -3}, "x", {"time": 40.5, "look": {"car": "rocketship", "color": 7}}, {"time": 999}]
+	store.write(JSON.stringify(data))
+	GameState.load_game()
+	check(GameState.run_times.size() == 1 and GameState.run_times[0].look.car == "basic" and GameState.run_times[0].look.wheel == "basic", "깨진 기록은 버리고, 모르는 자동차는 처음 자동차로 보인다")
+	GameState.run_times.assign(kept)
+	GameState.add_run_time(41.2)
+	check(main.screen.rank_button.size.x >= 160.0, "마을 오른쪽에 랭킹 버튼")
+	tap(center(main.screen.rank_button))
+	await wait(0.6)
+	var b: Control = main.screen.ranks
+	check(is_instance_valid(b) and b.rows.size() == 5 and b.rows.filter(func(r: Dictionary) -> bool: return r.who == "me").size() == 2 and Sound.spoken == "누가 가장 빠를까요?", "마을에서도 랭킹을 본다")
+	await shot("ranking_village")
+	press(KEY_ESCAPE)
+	await wait(0.3)
+	check(main.in_village() and not is_instance_valid(main.screen.ranks), "뒤로 가기로 랭킹만 닫는다")
 
 
 func album(many: int) -> void:
