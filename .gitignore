@@ -32,3 +32,8 @@ export_credentials.cfg
 # 웹 빌드 결과물
 build/
 __pycache__/
+
+# 안드로이드 서명 키. 절대 올리지 않는다(docs/06-play-store.md)
+*.keystore
+*.jks
+*.p12
