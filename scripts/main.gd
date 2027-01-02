@@ -56,10 +56,18 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		go_back()
 
 
-## 안드로이드의 뒤로 가기 단추
+## 안드로이드의 뒤로 가기 단추. 더 돌아갈 곳이 없으면 앱을 닫는다(저장은 그때그때 해 두었다)
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		go_back()
+		if at_home():
+			get_tree().quit()
+		else:
+			go_back()
+
+
+## 더 돌아갈 곳이 없는 화면인지
+func at_home() -> bool:
+	return place in ["map", "intro"] and not switching and not is_instance_valid(parents) and not is_instance_valid(album)
 
 
 func in_village() -> bool:
@@ -248,8 +256,20 @@ func _fit() -> void:
 	var view := get_viewport().get_visible_rect().size
 	var margin := (view - World.SIZE) / 2.0
 	screen.position = margin
-	hud.position = Vector2(0, margin.y)
-	hud.size = Vector2(view.x, World.SIZE.y)
+	var hole := _camera_hole(view.x)
+	hud.position = Vector2(hole, margin.y)
+	hud.size = Vector2(view.x - hole * 2.0, World.SIZE.y)
+
+
+## 안드로이드 폰의 앞 카메라 구멍이나 노치 너비. 폰을 반대로 돌려도 되게 양쪽을 같이 비운다
+func _camera_hole(width: float) -> float:
+	if not OS.has_feature("android"):
+		return 0.0
+	var full := DisplayServer.window_get_size()
+	var safe := DisplayServer.get_display_safe_area()
+	if full.x <= 0 or safe.size.x <= 0:
+		return 0.0
+	return clampf(maxi(safe.position.x, full.x - safe.end.x) * width / full.x, 0.0, 160.0)
 
 
 ## 미션을 깼다: 저장부터 하고(도중에 꺼도 보상은 남는다) 폭죽, 코인과 별이 HUD로 날아간다.

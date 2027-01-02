@@ -143,12 +143,25 @@ python3 -m http.server 8000 -d build/web         # http://localhost:8000 에서 
 `main`에 머지하면 GitHub Actions([deploy.yml](.github/workflows/deploy.yml))가 같은 방법으로 빌드해 GitHub Pages에 올립니다. PR에서는 빌드만 합니다.
 처음 한 번은 저장소의 **Settings → Pages → Source**를 **GitHub Actions**로 바꿔야 합니다.
 
+## 안드로이드 앱 (v1.12)
+
+<img src="store/icon_192.png" width="96" alt="앱 아이콘: 웃는 노란 자동차">
+
+같은 게임을 안드로이드 앱(`com.eomtaewoo.carworld`)으로도 만듭니다. 인터넷 권한, 광고, 결제가 없습니다. 플레이 스토어 규칙(대상 API 36, 16KB 페이지) 때문에 **앱만 Godot 4.7.2로** 빌드하고, 웹과 편집은 4.3 그대로입니다.
+
+```sh
+tools/build_android.sh debug      # 시험 설치용 APK
+tools/build_android.sh release    # 서명한 AAB와 APK. 서명 정보는 환경 변수로만 준다
+```
+
+GitHub Actions의 [안드로이드 빌드](.github/workflows/android.yml)가 같은 파일을 만들고 가상 기기에서 켜 봅니다. 준비물, 서명 키 만들기와 백업, Secrets 등록, 스토어 글과 설문 답은 [docs/06-play-store.md](docs/06-play-store.md)에, 개인정보처리방침 초안은 [docs/privacy-policy.md](docs/privacy-policy.md)에 있습니다.
+
 ## 테스트
 
 실제 터치와 키 입력으로 끝까지 플레이해 보고 PASS/FAIL을 출력합니다. 하나라도 틀리면 종료 코드가 1입니다.
 
 ```sh
-for n in 0 1 2 3 4 5 6 8 9 10 11 12 13 14 15 16; do
+for n in 0 1 2 3 4 5 6 8 9 10 11 12 13 14 15 16 17; do
   godot --headless --fixed-fps 60 --path . res://tests/stage${n}_flow.tscn
 done
 godot --headless --path . res://tests/stage7_balance.tscn
@@ -175,6 +188,7 @@ godot --headless --path . res://tests/stage7_balance.tscn
 | `stage14_flow` | 앞유리 눈과 범퍼 입, 표정·시선·말할 때의 입, 종류마다의 성격, 주유·바퀴·세차의 순서, 레이싱 시상대, 쇼룸, 극장 커튼 |
 | `stage15_flow` | 저절로 달리는 무지개 레이싱, 왼쪽·오른쪽으로 차선 옮기기, 여러 손가락, 별 줄과 장애물, 번개, 제한 시간, 시간 랭킹과 저장, 한 번도 누르지 않아도 완주, 기다리는 친구들, 칭찬, 완주 스티커와 도감 |
 | `stage16_flow` | 두 가지 레이싱 고르기와 기억하기, 톡톡 누르기, 누르는 빠르기에 따라 바뀌는 순위, 져도 같은 보상, 신호등의 겨루기, 뒤에서 본 길의 원근과 무지개 문 |
+| `stage17_flow` | 안드로이드의 뒤로 가기 단추, 기기 안의 파일에 남는 저장, 화면 꺼짐 방지와 가로 고정 |
 
 `OUT_DIR=<폴더>`를 주고 화면이 있는 상태(`xvfb-run -a godot --rendering-driver opengl3 …`)로 돌리면 화면도 저장합니다.
 

@@ -1,0 +1,170 @@
+# 안드로이드 앱 빌드. 결과는 Actions 실행 화면 아래의 Artifacts에서 받는다.
+# - PR, main 머지, 손으로 실행: 시험 설치용 디버그 APK를 만들고 가상 기기(안드로이드 16)에서 켜 본다.
+# - main 머지와 main에서 손으로 실행: 서명 Secrets가 있으면 플레이 스토어용 AAB와 서명한 APK도 만든다. 없으면 건너뛰고 알린다.
+# Secrets 등록 방법은 docs/06-play-store.md. PR에는 서명 정보를 주지 않는다.
+name: 안드로이드 빌드
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths: [project.godot, export_presets.cfg, scripts/main.gd, scripts/save_store.gd, store/**, tools/*android*, .github/workflows/android.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GODOT_VERSION: 4.7.2-stable
+  GODOT_SHA512: 9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65
+  TEMPLATES_SHA512: ca4d71c4d7b81dfc15d1a98baa07534aa95b03fdda78a0075b06672e1648d2e5f40980c9adc28d23e1b92e732ee7bf3461997aa804af74ec2fcd7a93ccb84079
+  GODOT: /home/runner/godot47/godot
+
+jobs:
+  build:
+    name: APK와 AAB
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: 받아 둔 Godot 찾기
+        id: godot
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/godot47
+            ~/.local/share/godot/export_templates
+          key: godot-android-${{ env.GODOT_VERSION }}
+
+      - name: Godot과 안드로이드 템플릿 받기
+        if: steps.godot.outputs.cache-hit != 'true'
+        run: |
+          url=https://github.com/godotengine/godot/releases/download/$GODOT_VERSION
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o godot.zip "$url/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          curl -fsSL --retry 3 -o templates.tpz "$url/Godot_v${GODOT_VERSION}_export_templates.tpz"
+          echo "$GODOT_SHA512  godot.zip" | sha512sum -c
+          echo "$TEMPLATES_SHA512  templates.tpz" | sha512sum -c
+          unzip -q godot.zip
+          mkdir -p ~/godot47 ~/.local/share/godot/export_templates/${GODOT_VERSION/-/.}
+          mv "Godot_v${GODOT_VERSION}_linux.x86_64" "$GODOT"
+          unzip -qj templates.tpz templates/android_source.zip templates/version.txt \
+            -d ~/.local/share/godot/export_templates/${GODOT_VERSION/-/.}
+          rm godot.zip templates.tpz
+
+      - name: 안드로이드 SDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-36" "build-tools;36.1.0" > /dev/null
+
+      - name: 시험 설치용 APK
+        run: |
+          tools/build_android.sh debug
+          tools/build_android.sh emulator
+
+      - name: 서명 정보 확인
+        id: sign
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ALIAS: ${{ secrets.ANDROID_KEYSTORE_ALIAS }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          missing=()
+          [ -n "$KEYSTORE" ] || missing+=(ANDROID_KEYSTORE_BASE64)
+          [ -n "$ALIAS" ] || missing+=(ANDROID_KEYSTORE_ALIAS)
+          [ -n "$PASSWORD" ] || missing+=(ANDROID_KEYSTORE_PASSWORD)
+          if [ ${#missing[@]} -eq 0 ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          elif [ ${#missing[@]} -eq 3 ]; then
+            echo "::notice::서명 Secrets가 없어 시험용 APK만 만듭니다. 등록 방법: docs/06-play-store.md"
+          else
+            echo "::error::서명 Secrets가 모자랍니다: ${missing[*]}"
+            exit 1
+          fi
+
+      - name: 서명한 AAB와 APK
+        if: steps.sign.outputs.ready == 'true'
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: ${{ secrets.ANDROID_KEYSTORE_ALIAS }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$RUNNER_TEMP/upload.keystore"
+          trap 'rm -f "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH"' EXIT
+          base64 -d <<< "$KEYSTORE" > "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH"
+          tools/build_android.sh release
+
+      - name: 만든 파일 살펴보기
+        run: |
+          tool="$ANDROID_HOME/build-tools/36.1.0"
+          for apk in build/android/*.apk; do
+            echo "$apk"
+            "$tool/aapt2" dump badging "$apk" | grep -E "^(package|minSdk|targetSdk|uses-permission|native-code)"
+            "$tool/zipalign" -c -P 16 4 "$apk"
+            "$tool/apksigner" verify "$apk"
+          done
+          "$tool/aapt2" dump badging build/android/car-world-debug.apk | grep -q "targetSdkVersion:'36'"
+          ls -l build/android | awk 'NR>1{printf "- `%s` %.1fMB\n", $NF, $5/1e6}' | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: 가상-기기용
+          path: build/android/car-world-emulator.apk
+          retention-days: 1
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: 자동차-월드-안드로이드
+          path: |
+            build/android/*
+            !build/android/car-world-emulator.apk
+          retention-days: 30
+
+  emulator:
+    name: 가상 기기에서 켜 보기
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # 안드로이드 16, 메모리 페이지 16KB
+      IMAGE: system-images;android-36;google_apis_ps16k;x86_64
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: 가상-기기용
+
+      - name: 가상 기기 켜기
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          bin="$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes | "$bin/sdkmanager" "platform-tools" "emulator" "$IMAGE" > /dev/null
+          echo no | "$bin/avdmanager" create avd -n phone -k "$IMAGE" --force
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim \
+            -no-snapshot -memory 4096 -cores 4 -skin 1080x2400 > emulator.log 2>&1 &
+          timeout 600 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell \
+            'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done; input keyevent 82; settings put global window_animation_scale 0'
+
+      - name: 앱 확인
+        run: tools/check_android.sh car-world-emulator.apk shots
+
+      - name: 가상 기기 기록
+        if: failure()
+        run: tail -40 emulator.log; tail -200 shots/logcat.txt || true
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: 가상-기기-화면
+          path: shots
+          retention-days: 30
